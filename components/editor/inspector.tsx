@@ -1959,8 +1959,13 @@ function ProgramInspector({ region, set }: { region: ProgramRegion; set: (p: Reg
           <span style={{ font: "11.5px/1.4 var(--font-sans)", color: "var(--text-muted)" }}>
             Use <code style={{ fontFamily: "var(--font-mono)" }}>:=</code> for locals,{" "}
             <code style={{ fontFamily: "var(--font-mono)" }}>if / else if / otherwise</code>,{" "}
-            <code style={{ fontFamily: "var(--font-mono)" }}>for i in a..b</code>,{" "}
-            <code style={{ fontFamily: "var(--font-mono)" }}>while</code>, and{" "}
+            <code style={{ fontFamily: "var(--font-mono)" }}>for i in a..b</code> or{" "}
+            <code style={{ fontFamily: "var(--font-mono)" }}>for x in V</code>,{" "}
+            <code style={{ fontFamily: "var(--font-mono)" }}>while</code>,{" "}
+            <code style={{ fontFamily: "var(--font-mono)" }}>break</code> /{" "}
+            <code style={{ fontFamily: "var(--font-mono)" }}>continue</code>,{" "}
+            <code style={{ fontFamily: "var(--font-mono)" }}>try</code> …{" "}
+            <code style={{ fontFamily: "var(--font-mono)" }}>on error</code>, and{" "}
             <code style={{ fontFamily: "var(--font-mono)" }}>return</code>.
           </span>
         </div>

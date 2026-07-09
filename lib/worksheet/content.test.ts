@@ -53,6 +53,67 @@ describe("parseContent", () => {
     expect(validateContent(input)?.units?.preferred).toEqual(["kip"]);
   });
 
+  it("parses program regions with break / continue / on error / for-over statements", () => {
+    const input = {
+      version: 1,
+      rows: [
+        {
+          id: "r1",
+          columns: 1,
+          cells: [
+            {
+              regions: [
+                {
+                  id: "p1",
+                  type: "program",
+                  indent: 0,
+                  name: "guarded",
+                  params: [],
+                  body: [
+                    {
+                      kind: "onerror",
+                      try: [
+                        {
+                          kind: "for",
+                          var: "x",
+                          over: "V",
+                          body: [
+                            { kind: "if", branches: [{ cond: "x > 2", body: [{ kind: "break" }] }] },
+                            { kind: "continue" },
+                          ],
+                        },
+                      ],
+                      fallback: [{ kind: "return", expr: "-1" }],
+                    },
+                  ],
+                },
+                // Legacy body (pre break/continue/onerror) still validates unchanged.
+                {
+                  id: "p2",
+                  type: "program",
+                  indent: 0,
+                  name: "fact",
+                  params: ["n"],
+                  body: [
+                    { kind: "assign", target: "result", expr: "1" },
+                    { kind: "for", var: "i", from: "2", to: "n", body: [{ kind: "assign", target: "result", expr: "result * i" }] },
+                    { kind: "return", expr: "result" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const out = parseContent(input);
+    const regions = out.rows[0].cells[0].regions;
+    expect(regions[0]).toMatchObject({ type: "program", name: "guarded" });
+    const body = (regions[0] as { body: unknown[] }).body;
+    expect(body[0]).toMatchObject({ kind: "onerror" });
+    expect(regions[1]).toMatchObject({ type: "program", name: "fact" });
+  });
+
   it("falls back to an empty document on garbage", () => {
     expect(parseContent(null)).toEqual(EMPTY_CONTENT);
     expect(parseContent("nope")).toEqual(EMPTY_CONTENT);

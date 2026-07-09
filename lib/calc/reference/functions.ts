@@ -289,6 +289,25 @@ export const FUNCTIONS: FunctionRef[] = [
   F({ id: "if", cat: "programming", name: "if", sig: "if(cond, then, else)", tag: "Programming", desc: "Returns then when cond is true, otherwise else.", params: [["cond", "boolean", "Condition to test."], ["then", "any", "Value if true."], ["else", "any", "Value if false."]], units: "then and else should share a dimension.", related: ["and", "or"], insert: "if(cond, then, else)" }),
   F({ id: "and", cat: "programming", name: "and", sig: "and(a, b)", tag: "Programming", desc: "Logical conjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["or", "if"], insert: "and(a, b)" }),
   F({ id: "or", cat: "programming", name: "or", sig: "or(a, b)", tag: "Programming", desc: "Logical disjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["and", "if"], insert: "or(a, b)" }),
+  F({ id: "break", cat: "programming", name: "break", sig: "break", tag: "Programming", desc: "Program statement: exits the innermost for or while loop immediately.", params: [], units: "Not applicable.", related: ["continue", "onerror"], insert: "break" }),
+  F({ id: "continue", cat: "programming", name: "continue", sig: "continue", tag: "Programming", desc: "Program statement: skips the rest of this loop pass and starts the next iteration.", params: [], units: "Not applicable.", related: ["break", "onerror"], insert: "continue" }),
+  F({ id: "onerror", cat: "programming", name: "try / on error", sig: "try … on error", tag: "Programming", desc: "Program statement: runs the try body; if any line raises an error, runs the on-error body instead with the message bound to err.", params: [["try", "block", "Statements attempted first."], ["on error", "block", "Statements run when the try body fails; err holds the message."]], units: "Pass-through: the result carries whichever branch's units apply.", related: ["error", "iferror", "break"], insert: "try\n  \non error\n  " }),
+  F({
+    id: "error",
+    cat: "programming",
+    name: "error",
+    sig: 'error("message")',
+    tag: "Programming",
+    desc: "Stops evaluation with your message — the region (or a try / on error block) reports it.",
+    params: [["message", "string", "Text shown as the error."]],
+    units: "Not applicable.",
+    related: ["onerror", "iferror"],
+    insert: 'error("message")',
+    example: {
+      caption: "Guarding a check with a deliberate error, caught by IFERROR:",
+      regions: ['guarded := IFERROR(error("Load exceeds capacity."), -1)'],
+    },
+  }),
 
   /* ---- string ---- */
   F({ id: "concat", cat: "string", name: "concat", sig: "concat(s1, s2, …)", tag: "String", desc: "Joins two or more strings into one.", params: [["s1, s2, …", "string", "Strings to join."]], units: "Not applicable.", related: ["format", "number"], insert: 'concat(s1, s2)' }),

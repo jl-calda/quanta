@@ -50,12 +50,28 @@ function writeBlock(stmts: ProgramStatement[], depth: number): string[] {
         }
         break;
       case "for":
-        out.push(`${pad}for ${stmt.var} in ${stmt.from}..${stmt.to}${stmt.step ? ` step ${stmt.step}` : ""}`);
+        out.push(
+          stmt.over?.trim()
+            ? `${pad}for ${stmt.var} in ${stmt.over}`
+            : `${pad}for ${stmt.var} in ${stmt.from ?? "1"}..${stmt.to ?? "1"}${stmt.step ? ` step ${stmt.step}` : ""}`,
+        );
         out.push(...writeBlock(stmt.body, depth + 1));
         break;
       case "while":
         out.push(`${pad}while ${stmt.cond}`);
         out.push(...writeBlock(stmt.body, depth + 1));
+        break;
+      case "break":
+        out.push(`${pad}break`);
+        break;
+      case "continue":
+        out.push(`${pad}continue`);
+        break;
+      case "onerror":
+        out.push(`${pad}try`);
+        out.push(...writeBlock(stmt.try, depth + 1));
+        out.push(`${pad}on error`);
+        out.push(...writeBlock(stmt.fallback, depth + 1));
         break;
     }
   }
@@ -122,6 +138,16 @@ function parseBlock(lines: Line[], cursor: Cursor, baseIndent: number): ProgramS
       }
     }
 
+    // `on error` attaches to the preceding `try` at this indent.
+    if (lower === "on error" || lower === "onerror") {
+      const prev = stmts[stmts.length - 1];
+      if (prev && prev.kind === "onerror") {
+        cursor.pos += 1;
+        prev.fallback = parseChildBlock(lines, cursor, baseIndent);
+        continue;
+      }
+    }
+
     cursor.pos += 1;
     const ifCond = matchKeyword(line.text, ["if"]);
     if (ifCond !== null) {
@@ -136,6 +162,18 @@ function parseBlock(lines: Line[], cursor: Cursor, baseIndent: number): ProgramS
     const forSpec = matchFor(line.text);
     if (forSpec) {
       stmts.push({ ...forSpec, body: parseChildBlock(lines, cursor, baseIndent) });
+      continue;
+    }
+    if (lower === "break") {
+      stmts.push({ kind: "break" });
+      continue;
+    }
+    if (lower === "continue") {
+      stmts.push({ kind: "continue" });
+      continue;
+    }
+    if (lower === "try") {
+      stmts.push({ kind: "onerror", try: parseChildBlock(lines, cursor, baseIndent), fallback: [] });
       continue;
     }
     const ret = matchKeyword(line.text, ["return"]);
@@ -175,15 +213,24 @@ function matchKeyword(text: string, keywords: string[]): string | null {
   return null;
 }
 
-/** `for i in 2..n` / `for i ∈ 2..n step 2` → the for statement (sans body). */
+/**
+ * `for i in 2..n` / `for i ∈ 2..n step 2` → range form; any other iterable
+ * (`for x in V`) → the `over` form, iterated element-wise by the engine.
+ */
 function matchFor(text: string): Omit<Extract<ProgramStatement, { kind: "for" }>, "body"> | null {
-  const m = /^for\s+(\S+)\s+(?:in|∈)\s+(.+?)\s*\.\.\s*(.+?)(?:\s+step\s+(.+))?$/i.exec(text);
-  if (!m) return null;
-  return {
-    kind: "for",
-    var: m[1].trim(),
-    from: m[2].trim(),
-    to: m[3].trim(),
-    ...(m[4]?.trim() ? { step: m[4].trim() } : {}),
-  };
+  const range = /^for\s+(\S+)\s+(?:in|∈)\s+(.+?)\s*\.\.\s*(.+?)(?:\s+step\s+(.+))?$/i.exec(text);
+  if (range) {
+    return {
+      kind: "for",
+      var: range[1].trim(),
+      from: range[2].trim(),
+      to: range[3].trim(),
+      ...(range[4]?.trim() ? { step: range[4].trim() } : {}),
+    };
+  }
+  const over = /^for\s+(\S+)\s+(?:in|∈)\s+(.+)$/i.exec(text);
+  if (over) {
+    return { kind: "for", var: over[1].trim(), over: over[2].trim() };
+  }
+  return null;
 }

@@ -56,4 +56,52 @@ describe("program-text", () => {
   it("is empty for blank text", () => {
     expect(parseProgramBody("   \n  \n")).toEqual([]);
   });
+
+  it("parses break and continue as bare keywords", () => {
+    const body = parseProgramBody(
+      ["for i in 1..10", "  if i > 5", "    break", "  if mod(i, 2) == 0", "    continue", "  s := s + i"].join("\n"),
+    );
+    expect(body[0].kind).toBe("for");
+    const loop = body[0] as Extract<ProgramStatement, { kind: "for" }>;
+    expect(loop.body[0]).toEqual({ kind: "if", branches: [{ cond: "i > 5", body: [{ kind: "break" }] }] });
+    expect(loop.body[1]).toEqual({ kind: "if", branches: [{ cond: "mod(i, 2) == 0", body: [{ kind: "continue" }] }] });
+  });
+
+  it("parses try / on error as a block pair", () => {
+    const body = parseProgramBody(["try", "  x := 1 m + 1 s", "on error", "  x := -1", "return x"].join("\n"));
+    expect(body[0]).toEqual({
+      kind: "onerror",
+      try: [{ kind: "assign", target: "x", expr: "1 m + 1 s" }],
+      fallback: [{ kind: "assign", target: "x", expr: "-1" }],
+    });
+    expect(body[1]).toEqual({ kind: "return", expr: "x" });
+  });
+
+  it("parses a for over a vector (no range) into the over form", () => {
+    const body = parseProgramBody(["for x in V", "  s := s + x"].join("\n"));
+    expect(body[0]).toEqual({ kind: "for", var: "x", over: "V", body: [{ kind: "assign", target: "s", expr: "s + x" }] });
+  });
+
+  it("round-trips break / continue / try-on-error / for-over", () => {
+    const body: ProgramStatement[] = [
+      {
+        kind: "onerror",
+        try: [
+          {
+            kind: "for",
+            var: "x",
+            over: "[1, 2, 3]",
+            body: [
+              { kind: "if", branches: [{ cond: "x > 2", body: [{ kind: "break" }] }] },
+              { kind: "if", branches: [{ cond: "x < 0", body: [{ kind: "continue" }] }] },
+              { kind: "assign", target: "s", expr: "s + x" },
+            ],
+          },
+        ],
+        fallback: [{ kind: "return", expr: "-1" }],
+      },
+      { kind: "return", expr: "s" },
+    ];
+    expect(parseProgramBody(programBodyToText(body))).toEqual(body);
+  });
 });

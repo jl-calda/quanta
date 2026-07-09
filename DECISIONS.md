@@ -2,6 +2,38 @@
 
 Running log of non-obvious choices, per CLAUDE.md. Newest first.
 
+## Programming robustness — break / continue / on error / vector-for / recursion cap (Phase 1)
+
+- **Signal-based interpreter.** `ExecOut` went from `{returned, value}` to `{signal:
+  "normal"|"return"|"break"|"continue", value}` (`lib/calc/program.ts`). Loops consume
+  break/continue; `return` still unwinds the whole program. `break`/`continue` carry no value —
+  the block/loop keeps its running value (Mathcad "last evaluated line" semantics preserved).
+- **Compile-time loop validation.** `compileBlock(stmts, inLoop)` rejects `break`/`continue`
+  outside a for/while as a typed *parse* error (surfaced before the program runs), matching how
+  Mathcad greys those operators out of context.
+- **`try / on error` = `onerror {try, fallback}` statement.** The try body runs against a cloned
+  scope layer merged back only on success, so locals assigned before a failure don't leak; the
+  fallback sees the failure as the string local `err`. Any engine throw is `asCalcError`-typed
+  first. Additions to the zod union carry `.default([])`, so legacy JSONB parses unchanged — no
+  migration despite "breaking OK".
+- **Vector iteration is an additive `over` field on `for`** (not a discriminated union) —
+  from/to/step stay for the range form, `over` wins when present; less churn in the text
+  grammar, read view, and old documents. A matrix iterates row-wise; a column vector unwraps to
+  scalars (Mathcad behaviour). Text grammar: `for x in <iterable>` with a top-level `..` parses
+  as range, anything else as `over`.
+- **Recursion capped in the dispatcher, not the interpreter.** `callProgram`
+  (`lib/calc/program-registry.ts`) is the single choke point every program→program call funnels
+  through (incl. self-recursion via the synthetic function-assignment), so one module-level
+  depth counter (`MAX_PROGRAM_DEPTH = 500`, try/finally decrement) bounds the whole call tree
+  and surfaces a clear app-voice error instead of a JS stack overflow. Loop iterations remain
+  separately bounded by `MAX_ITERATIONS` in program.ts.
+- **`error("message")` registered engine-wide** (`lib/calc/functions/typecheck.ts`, the Phase 2
+  type-check family's seed file) — Mathcad's deliberate-failure function and the natural partner
+  of on-error; lowercase Mathcad-primary name per the Phase 0 naming policy.
+- Verified in the running app (dev-verify harness, deleted before commit): break in a
+  unit-bearing vector loop, on-error catching a unit mismatch, continue — all rendering in the
+  program bracket with correct results.
+
 ## Built-in function expansion — naming policy, worker split, deterministic random (audit Phase 0)
 
 - **Audit + phased plan** lives in `docs/quanta-builtin-function-audit.md` (Quanta vs Mathcad

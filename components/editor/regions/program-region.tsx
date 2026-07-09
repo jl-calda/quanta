@@ -171,7 +171,11 @@ function StatementView({ stmt }: { stmt: ProgramStatement }) {
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <Keyword>for</Keyword>
             <KatexMath
-              tex={`${exprToLatex(stmt.var || "i")} \\in ${exprToLatex(stmt.from || "1")} \\,..\\, ${exprToLatex(stmt.to || "1")}${stmt.step ? ` \\;(${exprToLatex(stmt.step)})` : ""}`}
+              tex={
+                stmt.over?.trim()
+                  ? `${exprToLatex(stmt.var || "x")} \\in ${exprToLatex(stmt.over)}`
+                  : `${exprToLatex(stmt.var || "i")} \\in ${exprToLatex(stmt.from || "1")} \\,..\\, ${exprToLatex(stmt.to || "1")}${stmt.step ? ` \\;(${exprToLatex(stmt.step)})` : ""}`
+              }
               size={16}
             />
           </span>
@@ -189,6 +193,23 @@ function StatementView({ stmt }: { stmt: ProgramStatement }) {
           </span>
           <div style={{ paddingLeft: 14 }}>
             <ProgramBody body={stmt.body ?? []} />
+          </div>
+        </div>
+      );
+    case "break":
+      return <Keyword>break</Keyword>;
+    case "continue":
+      return <Keyword>continue</Keyword>;
+    case "onerror":
+      return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <Keyword>try</Keyword>
+          <div style={{ paddingLeft: 14 }}>
+            <ProgramBody body={stmt.try ?? []} />
+          </div>
+          <Keyword>on error</Keyword>
+          <div style={{ paddingLeft: 14 }}>
+            <ProgramBody body={stmt.fallback ?? []} />
           </div>
         </div>
       );

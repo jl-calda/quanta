@@ -19,6 +19,7 @@ import { makeStatFunctions } from "./statistical";
 import { makeLogicalFunctions } from "./logical";
 import { makeTextFunctions } from "./text";
 import { makeDateFunctions } from "./date";
+import { makeTypecheckFunctions } from "./typecheck";
 
 type Fn = (...args: unknown[]) => unknown;
 
@@ -30,6 +31,7 @@ function libraryFunctions(math: MathJsInstance): Record<string, Fn> {
     ...makeLogicalFunctions(),
     ...makeTextFunctions(),
     ...makeDateFunctions(),
+    ...makeTypecheckFunctions(),
   };
 }
 
@@ -44,4 +46,5 @@ export {
   makeLogicalFunctions,
   makeTextFunctions,
   makeDateFunctions,
+  makeTypecheckFunctions,
 };
