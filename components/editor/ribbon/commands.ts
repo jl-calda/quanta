@@ -5,6 +5,7 @@ import type { MathRegion, PlotKind, PlotRegion, RegionType } from "@/lib/workshe
 import { useEditor } from "../state/editor-provider";
 import type { CalcMode, EditorDialogKind, UnitsSystem } from "../state/editor-reducer"
 import { insertTarget } from "../state/editor-reducer";
+import { updateLayoutSettings } from "@/server/actions/page";
 import { useComments } from "../comments/comments-provider";
 import {
   insertIntoActiveField,
@@ -42,11 +43,17 @@ export interface RibbonSelection {
   canPageBreak: boolean;
   calcMode: CalcMode;
   unitsSystem: UnitsSystem;
+  /** Worksheet math base size / line-spacing multiplier (layout_settings). */
+  mathSize: number;
+  lineSpacing: number;
   /** The comments drawer is the active right panel. */
   commentsOpen: boolean;
   canEdit: boolean;
   canComment: boolean;
 }
+
+/** The line-spacing ladder the ribbon stepper walks (multipliers over density). */
+export const LINE_SPACINGS = [0.9, 1, 1.15, 1.25, 1.5, 1.75, 2];
 
 /**
  * The ribbon's typed command surface — every control fires one of these. They
@@ -56,6 +63,9 @@ export interface RibbonSelection {
  */
 export interface RibbonCommands {
   insertRegion: (type: RegionType) => void;
+  /** Worksheet-wide math size (px) / line-spacing multiplier — persisted. */
+  setMathSize: (n: number) => void;
+  setLineSpacing: (x: number) => void;
   /** Insert a plot of a specific kind (Polar / Contour / 3D ribbon buttons). */
   insertPlot: (kind: PlotKind) => void;
   /** Add a trace to the selected plot (contextual Plot tab). */
@@ -97,7 +107,7 @@ const FRAGMENT_KEYS = new Set<OperatorKey>(["assign", "evaluate", "global"]);
  * and read `sel.*`) and keeps the typed-command contract in one tested place.
  */
 export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection } {
-  const { state, dispatch, canEdit, recalculate, recalculateToHere, setMode } = useEditor();
+  const { state, dispatch, canEdit, recalculate, recalculateToHere, setMode, worksheetId, layoutSettings, setLayoutSettings } = useEditor();
   const { canComment } = useComments();
 
   const selected = state.selectedId ? findRegion(state.content, state.selectedId) : undefined;
@@ -128,6 +138,8 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
     canPageBreak: canEdit && rowIndex > 0,
     calcMode: state.calcMode,
     unitsSystem: state.unitsSystem,
+    mathSize: layoutSettings.mathSize,
+    lineSpacing: layoutSettings.lineSpacing,
     commentsOpen: state.ui.rightPanel === "comments",
     canEdit,
     canComment,
@@ -183,6 +195,21 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
     if (!canEdit || !selectedMath) return;
     const decimals = Math.max(0, Math.min(6, n));
     dispatch({ type: "SET_REGION_PROP", id: selectedMath.id, patch: { format: { ...selectedMath.format, decimals } } });
+  };
+
+  // Worksheet-wide typography (layout_settings) — applied live via the canvas
+  // CSS variables and persisted through the same Server Action the dialogs use.
+  const persistLayout = (patch: Partial<typeof layoutSettings>) => {
+    if (!canEdit) return;
+    const next = { ...layoutSettings, ...patch };
+    setLayoutSettings(next);
+    void updateLayoutSettings({ id: worksheetId, layoutSettings: next });
+  };
+  const setMathSize = (n: number) => persistLayout({ mathSize: Math.max(14, Math.min(28, Math.round(n))) });
+  const setLineSpacing = (x: number) => {
+    // Snap to the nearest offered step so the stepper walks the ladder.
+    const snapped = LINE_SPACINGS.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
+    persistLayout({ lineSpacing: snapped });
   };
 
   const toggleShowSteps = () => {
@@ -244,6 +271,8 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
     insertMatrixOp,
     insertMatrix,
     setDecimals,
+    setMathSize,
+    setLineSpacing,
     toggleShowSteps,
     toggleBorder,
     setUnitsSystem,

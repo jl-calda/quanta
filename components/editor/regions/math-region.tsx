@@ -77,7 +77,7 @@ function MathSymbolic({
 
   const formula =
     display.formula ? (
-      <KatexMath tex={committedTex(region.source)} size={19} />
+      <KatexMath tex={committedTex(region.source)} />
     ) : (
       <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, color: "var(--text-primary)" }}>
         {region.source || "Empty formula"}
@@ -91,7 +91,7 @@ function MathSymbolic({
     // Quiet result ink, matching the numeric result treatment (no fill).
     resultNode = (
       <span style={{ display: "inline-flex", alignItems: "center" }}>
-        <KatexMath tex={cache!.tex} size={18} result />
+        <KatexMath tex={cache!.tex} result />
       </span>
     );
   } else if (status?.state === "computing") {
@@ -156,7 +156,7 @@ function SymbolicArrow() {
   return (
     <span
       aria-label="evaluates symbolically to"
-      style={{ fontFamily: "var(--font-math)", fontSize: 19, color: "var(--text-math)" }}
+      style={{ fontFamily: "var(--font-math)", fontSize: "var(--ws-math-size, 19px)", color: "var(--text-math)" }}
     >
       →
     </span>
@@ -186,12 +186,12 @@ function MathCommitted({
   // A fully empty region is a quiet blank line (Word's structure element) —
   // it holds its line height and shows nothing.
   if (!region.source.trim()) {
-    return <span aria-hidden style={{ display: "inline-block", minHeight: "1.35em", fontSize: 19 }} />;
+    return <span aria-hidden style={{ display: "inline-block", minHeight: "1.35em", fontSize: "var(--ws-math-size, 19px)" }} />;
   }
 
   const formula =
     display.formula && result?.tex ? (
-      <KatexMath tex={result.tex} size={19} />
+      <KatexMath tex={result.tex} />
     ) : (
       <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, color: "var(--text-primary)" }}>
         {region.source}
@@ -204,7 +204,7 @@ function MathCommitted({
     !resultEchoesDefinition(region.source, result?.formatted ?? "");
   const resultRow = (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35em" }}>
-      <span style={{ fontFamily: "var(--font-math)", fontSize: 19, color: "var(--text-math)" }}>=</span>
+      <span style={{ fontFamily: "var(--font-math)", fontSize: "var(--ws-math-size, 19px)", color: "var(--text-math)" }}>=</span>
       <ResultPill formatted={result?.formatted ?? ""} value={result?.value} tone={tone} />
       {style?.label && <StatusLabel label={style.label} color={tone.fg} />}
       {stale && (
@@ -228,11 +228,11 @@ function MathCommitted({
       >
         {display.formula && (
           <StepSection header="Name := formula" divider={shown++ > 0}>
-            <KatexMath tex={result!.tex} size={19} />
+            <KatexMath tex={result!.tex} />
           </StepSection>
         )}
         <StepSection header="Substituted" divider={shown++ > 0}>
-          <KatexMath tex={result!.substitutedTex!} size={19} muted />
+          <KatexMath tex={result!.substitutedTex!} muted />
         </StepSection>
         {hasResult && (
           <StepSection header="Result" divider={shown++ > 0}>
@@ -287,7 +287,7 @@ function ResultPill({
           : null),
         color: tone.fg,
         fontFamily: "var(--font-math)",
-        fontSize: 18,
+        fontSize: "var(--ws-math-size, 19px)",
         fontWeight: 600,
       }}
     >
@@ -295,11 +295,11 @@ function ResultPill({
       {unit && (
         <span
           style={{
-            fontFamily: "var(--font-sans)",
+            // Same face and size as a unit inside the formula (upright).
+            fontFamily: "var(--font-math)",
             fontStyle: "normal",
-            fontSize: "0.74em",
-            fontWeight: 600,
-            letterSpacing: "0.01em",
+            fontSize: "1em",
+            fontWeight: 400,
           }}
         >
           {unit}
@@ -431,7 +431,7 @@ function MathError({
         paddingBottom: 2,
       }}
     >
-      <KatexMath tex={committedTex(region.source)} size={19} />
+      <KatexMath tex={committedTex(region.source)} />
     </span>
   );
 }

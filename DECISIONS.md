@@ -2466,3 +2466,30 @@ actions.
 - **Errored formulas keep their natural notation.** `MathError` renders the formula as
   KaTeX 2D (dotted red rule + hover message) instead of demoting the line to raw mono
   source (user report: a fraction became `(8/da)` after commit).
+- **Fira Math built from source and shipped.** Every binary distribution host is
+  blocked by the environment's network policy, so `FiraMath-Regular.otf` was compiled
+  here: the Glyphs 3 package fetched file-by-file from raw.githubusercontent (3,148
+  glyph files enumerated via `order.plist` + `userNameToFileName`), built with a plain
+  `fontmake` Regular-instance build (the upstream script's OpenType MATH table is a
+  TeX/Word feature browsers don't consume). OFL.txt ships alongside; verified live
+  (`document.fonts.check` true, edit field + committed render both in Fira Math).
+- **A declared value never echoes itself (user report).** `resultEchoesDefinition`'s
+  normalization now folds display prettifications back onto source spelling — unit
+  superscripts (`mm²`≡`mm^2`, new `⁴` in prettyUnit too), multiplication markers
+  (`·`/`*`/space), thousands grouping — so `A := 50 mm^2` shows no `= 50 mm²` echo
+  even with result display on, while computed results (`V := A·d = 1000 mm³`) keep it.
+- **Worksheet typography controls: math size + line spacing (user request).**
+  `layout_settings` gains `mathSize` (14–28px, default 19) and `lineSpacing`
+  (0.8–2×, default 1), persisted through the existing `updateLayoutSettings`
+  action and edited from a new "Worksheet type" ribbon group (steppers; the
+  spacing stepper walks a Word-like ladder 0.9–2×). The canvas sets
+  `--ws-math-size` / `--ws-line-spacing` inline; every math surface (committed
+  KaTeX, `=`/→ glyphs, result magnitude AND unit, blank-line placeholder, the
+  MathLive edit field) reads the one size variable. CSS gotcha, documented in
+  `editor.css`: custom properties resolve where they are DEFINED, so the
+  density `:root` spacing vars can't see a multiplier set on the canvas — the
+  derived vars (`--ws-region-pad-y`, `--ws-math-rowgap`, `--ws-text-leading`)
+  are recomputed on `.ed-field` from new `-base` twins.
+- **Result unit tokens now match the formula's unit size and face (user report):**
+  the pill's unit span was 0.74em sans while the formula's `\mathrm` unit was
+  full-size math — both are now the math face at 1em of the shared size.

@@ -33,6 +33,13 @@
 /* ---- canvas page ---- */
 .ed-field {
   background: var(--canvas-field);
+  /* Line spacing: custom properties resolve where they are DEFINED, so the
+     :root density values can't see the worksheet's --ws-line-spacing (set
+     inline on this element). Recompute the derived spacing vars HERE so the
+     multiplier participates; everything under the canvas inherits these. */
+  --ws-region-pad-y: calc(var(--ws-region-pad-y-base, 4px) * var(--ws-line-spacing, 1));
+  --ws-math-rowgap: calc(var(--ws-math-rowgap-base, 3px) * var(--ws-line-spacing, 1));
+  --ws-text-leading: calc(var(--ws-text-leading-base, 1.4) * var(--ws-line-spacing, 1));
 }
 /* The page box. Width follows the page-setup size/orientation (set inline from
    the shared geometry); a flex column stacks the running header band, the margin
@@ -267,6 +274,11 @@ input[type="range"].q-slider:focus-visible {
   color: var(--text-math);
   font-size: 1em;
 }
+/* Worksheet math size — one variable shared by committed notation, results,
+   and the edit field. Call sites with an explicit inline size still win. */
+.ed-page .ed-katex {
+  font-size: var(--ws-math-size, 19px);
+}
 .ed-katex .katex,
 .ed-katex .katex .mathnormal,
 .ed-katex .katex .mathit,
@@ -329,7 +341,7 @@ input[type="range"].q-slider:focus-visible {
    and selection colours stay so the edit point is always visible. */
 .ed-mathfield.ed-mathfield--inplace {
   min-width: 24px;
-  font-size: 19px;
+  font-size: var(--ws-math-size, 19px);
   line-height: normal; /* the field's box = its glyphs, same as committed KaTeX */
   background: transparent;
   border: none;

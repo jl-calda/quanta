@@ -74,6 +74,17 @@ export function resultEchoesDefinition(source: string, formatted: string): boole
   const at = source.indexOf(":=");
   if (at < 0) return false; // evaluation → keep the echo
   const rhs = source.slice(at + 2);
-  const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase().replace(/·/g, "*");
+  // Fold display prettifications back onto source spelling: unit superscripts
+  // (mm² ≡ mm^2), the · multiplication dot, and thousands grouping — a
+  // declared value must never echo itself no matter how it is prettified.
+  const norm = (s: string) =>
+    s
+      .replace(/\s+/g, "")
+      .toLowerCase()
+      .replace(/[·*]/g, "")
+      .replace(/,(?=\d{3})/g, "")
+      .replace(/²/g, "^2")
+      .replace(/³/g, "^3")
+      .replace(/⁴/g, "^4");
   return norm(rhs) === norm(formatted);
 }

@@ -175,7 +175,8 @@ function prettyUnit(unit: string): string {
   return unit
     .replace(/\s+/g, "·")
     .replace(/\^2\b/g, "²")
-    .replace(/\^3\b/g, "³");
+    .replace(/\^3\b/g, "³")
+    .replace(/\^4\b/g, "⁴");
 }
 
 function mathjsNotation(

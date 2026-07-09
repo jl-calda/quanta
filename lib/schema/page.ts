@@ -81,6 +81,10 @@ export const layoutSettingsSchema = z.object({
   textStyles: z.record(textStyleSchema).default({}),
   /** Worksheet-level display unit-system selection (display-only re-convert). */
   unitSystem: z.enum(["si", "uscs", "cgs", "custom"]).default("si"),
+  /** Rendered-math base size in px (formula, results, edit field share it). */
+  mathSize: z.number().int().min(14).max(28).default(19),
+  /** Line-spacing multiplier over the density baseline (1 = default). */
+  lineSpacing: z.number().min(0.8).max(2).default(1),
 });
 
 export type LayoutSettings = z.infer<typeof layoutSettingsSchema>;
