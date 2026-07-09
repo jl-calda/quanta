@@ -9,7 +9,6 @@ import { MathInput } from "../math-input";
 import { Icon } from "../icons";
 import { useEditor } from "../state/editor-provider";
 import { resultEchoesDefinition, splitResultUnit } from "./math-display";
-import { applyModifierSelect } from "./region-select";
 import type { RegionRenderProps } from "./types";
 
 /**
@@ -25,7 +24,6 @@ export function MathRegionView({
   result,
   editing,
   canEdit,
-  multiActive,
   dispatch,
 }: RegionRenderProps<MathRegionData>) {
   if (editing && canEdit) {
@@ -35,17 +33,15 @@ export function MathRegionView({
   // worker-computed result from the cache, never the pure engine's result — the
   // engine can't evaluate free symbols and would surface an undefined-symbol
   // error. Checked before `result?.error` so that error never shows here.
+  // Clicks are NOT handled here — `RegionItem` is the single click interceptor
+  // (click anywhere in the region, error state included, begins editing).
   if (isSymbolic(region.source)) {
-    return (
-      <MathSymbolic region={region} canEdit={canEdit} multiActive={multiActive} dispatch={dispatch} />
-    );
+    return <MathSymbolic region={region} canEdit={canEdit} />;
   }
   if (result?.error) {
     return <MathError region={region} message={result.error.message} fix={result.error.fixHint} />;
   }
-  return (
-    <MathCommitted region={region} result={result} canEdit={canEdit} multiActive={multiActive} dispatch={dispatch} />
-  );
+  return <MathCommitted region={region} result={result} canEdit={canEdit} />;
 }
 
 /* ------------------------------------------------------------------ *
@@ -71,21 +67,13 @@ function committedTex(source: string): string {
 function MathSymbolic({
   region,
   canEdit,
-  multiActive,
-  dispatch,
-}: Pick<RegionRenderProps<MathRegionData>, "region" | "canEdit" | "multiActive" | "dispatch">) {
+}: Pick<RegionRenderProps<MathRegionData>, "region" | "canEdit">) {
   const { symbolicStatus } = useEditor();
   const display = { ...DEFAULT_DISPLAY, ...(region.display ?? {}) };
   const status = symbolicStatus.get(region.id);
 
   const cache = region.cache;
   const fresh = !!cache && cache.v === 1 && cache.hash === symbolicCacheHash(region.source);
-
-  const onClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (applyModifierSelect(e, region.id, dispatch, multiActive)) return;
-    dispatch(canEdit ? { type: "BEGIN_EDIT", id: region.id } : { type: "SELECT", id: region.id });
-  };
 
   const formula =
     display.formula ? (
@@ -123,7 +111,7 @@ function MathSymbolic({
     );
   } else if (status?.state === "error") {
     return (
-      <div onClick={onClick} title={canEdit ? "Click to edit formula" : undefined} style={{ display: "inline-flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", cursor: canEdit ? "text" : "default" }}>
+      <div title={canEdit ? "Click to edit formula" : undefined} style={{ display: "inline-flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", cursor: canEdit ? "text" : "default" }}>
         {formula}
         <SymbolicArrow />
         <span
@@ -154,7 +142,6 @@ function MathSymbolic({
 
   return (
     <div
-      onClick={onClick}
       title={canEdit ? "Click to edit formula" : undefined}
       style={{
         display: "inline-flex",
@@ -192,9 +179,7 @@ function MathCommitted({
   region,
   result,
   canEdit,
-  multiActive,
-  dispatch,
-}: Pick<RegionRenderProps<MathRegionData>, "region" | "result" | "canEdit" | "multiActive" | "dispatch">) {
+}: Pick<RegionRenderProps<MathRegionData>, "region" | "result" | "canEdit">) {
   const display = { ...DEFAULT_DISPLAY, ...(region.display ?? {}) };
   const stale = result?.status === "stale";
   const style = result?.style;
@@ -202,12 +187,6 @@ function MathCommitted({
   const tone = {
     fg: style?.color ?? "var(--accent)",
     bg: style?.fill ?? "var(--accent-tint)",
-  };
-
-  const onClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (applyModifierSelect(e, region.id, dispatch, multiActive)) return;
-    dispatch(canEdit ? { type: "BEGIN_EDIT", id: region.id } : { type: "SELECT", id: region.id });
   };
 
   const formula =
@@ -244,7 +223,6 @@ function MathCommitted({
     let shown = 0;
     return (
       <div
-        onClick={onClick}
         title={canEdit ? "Click to edit formula" : undefined}
         style={{ display: "flex", flexDirection: "column", gap: "var(--ws-steps-gap)", cursor: canEdit ? "text" : "default", opacity: stale ? 0.6 : 1 }}
       >
@@ -268,7 +246,6 @@ function MathCommitted({
   // Compact — name = formula = result on one wrapping line (Frames B / E).
   return (
     <div
-      onClick={onClick}
       title={canEdit ? "Click to edit formula" : undefined}
       style={{
         display: "inline-flex",

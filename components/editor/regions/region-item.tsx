@@ -54,10 +54,23 @@ export function RegionItem({ region }: { region: Region }) {
     if (inCanvas && active !== el) el.focus();
   }, [isPrimary, editing, multiActive]);
 
+  // The single click decider for a region (the type views no longer intercept):
+  // a plain click on an inline-editable region begins editing anywhere in its
+  // box — padding and error state included (Mathcad's click-and-edit) — while
+  // modifier clicks keep multi-select and everything else selects for the
+  // inspector/toolbar. The grip is a reorder affordance: a stray click on it
+  // selects, never edits.
+  const inlineEditable = canEdit && (region.type === "math" || region.type === "text");
   const onClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if ((e.target as HTMLElement).closest(".reorder")) {
+      if (!editing) dispatch({ type: "SELECT", id: region.id });
+      return;
+    }
     if (applyModifierSelect(e, region.id, dispatch, multiActive)) return;
-    if (!editing) dispatch({ type: "SELECT", id: region.id });
+    if (editing) return;
+    if (inlineEditable) dispatch({ type: "BEGIN_EDIT", id: region.id });
+    else dispatch({ type: "SELECT", id: region.id });
   };
 
   const onDragOver = (e: React.DragEvent) => {
@@ -82,6 +95,7 @@ export function RegionItem({ region }: { region: Region }) {
 
   const className =
     "region" +
+    (inlineEditable ? " region--inline" : "") +
     (inSelection ? " is-selected" : "") +
     (editing ? " is-editing" : "") +
     (isError ? " is-error" : "");
