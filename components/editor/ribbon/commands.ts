@@ -1,7 +1,7 @@
 "use client";
 
 import { findAreaOf, findRegion, findRowOf } from "@/lib/worksheet/flatten";
-import type { MathRegion, PlotKind, PlotRegion, RegionType } from "@/lib/worksheet/content";
+import type { ControlKind, MathRegion, PlotKind, PlotRegion, RegionType } from "@/lib/worksheet/content";
 import { useEditor } from "../state/editor-provider";
 import type { CalcMode, EditorDialogKind, UnitsSystem } from "../state/editor-reducer"
 import { insertTarget } from "../state/editor-reducer";
@@ -74,6 +74,10 @@ export interface RibbonCommands {
   setLineSpacing: (x: number) => void;
   /** Insert a plot of a specific kind (Polar / Contour / 3D ribbon buttons). */
   insertPlot: (kind: PlotKind) => void;
+  /** Insert an input control of a specific kind (Insert-tab control menu). */
+  insertControl: (kind: ControlKind) => void;
+  /** Insert a heading text region (outline "+ heading" twin on the Insert tab). */
+  insertHeading: () => void;
   /** Add a trace to the selected plot (contextual Plot tab). */
   addPlotTrace: () => void;
   /** Toggle the selected plot's legend (contextual Plot tab). */
@@ -169,6 +173,16 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
   const insertPlot = (kind: PlotKind) => {
     if (!canEdit) return;
     dispatch({ type: "INSERT_PLOT", kind, ...insertTarget(state) });
+  };
+
+  const insertControl = (kind: ControlKind) => {
+    if (!canEdit) return;
+    dispatch({ type: "INSERT_CONTROL", kind, ...insertTarget(state) });
+  };
+
+  const insertHeading = () => {
+    if (!canEdit) return;
+    dispatch({ type: "INSERT_HEADING", ...insertTarget(state) });
   };
 
   const addPlotTrace = () => {
@@ -281,6 +295,8 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
   const cmd: RibbonCommands = {
     insertRegion,
     insertPlot,
+    insertControl,
+    insertHeading,
     addPlotTrace,
     togglePlotLegend,
     insertOp,

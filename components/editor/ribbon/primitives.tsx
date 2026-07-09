@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons";
 
 /**
@@ -249,6 +249,166 @@ export function SmBtn({
         </span>
       )}
     </button>
+  );
+}
+
+export interface RibbonMenuItem {
+  key: string;
+  label: string;
+  icon?: IconName;
+  glyph?: ReactNode;
+  onPick: () => void;
+}
+
+/**
+ * RibbonMenu — a BigBtn-shaped trigger with a real dropdown (the `dropdown`
+ * caret on plain buttons is only an affordance hint; this one opens a menu).
+ * The popover is an absolute overlay (`--shadow-popover`, raised surface), so
+ * opening it never shifts ribbon layout; it closes on pick, outside press, or
+ * Escape. Items keep the SmBtn look so the menu reads as part of the ribbon.
+ */
+export function RibbonMenu({
+  icon,
+  glyph,
+  label,
+  items,
+  disabled,
+  tip,
+}: {
+  icon?: IconName;
+  glyph?: ReactNode;
+  label: string;
+  items: RibbonMenuItem[];
+  disabled?: boolean;
+  tip?: string;
+}) {
+  // Fixed-position coords: the ribbon strip is a `.scroll-x` clipping context,
+  // so an in-flow absolute menu would be cut off at the strip's bottom edge.
+  const [open, setOpen] = useState<{ x: number; y: number } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(null);
+    };
+    const close = () => setOpen(null);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", close);
+    // Any scroll (canvas or the ribbon strip itself) invalidates fixed coords.
+    document.addEventListener("scroll", close, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", close);
+      document.removeEventListener("scroll", close, true);
+    };
+  }, [open]);
+
+  const toggle = (e: MouseEvent<HTMLElement>) => {
+    if (open) {
+      setOpen(null);
+      return;
+    }
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setOpen({ x: rect.left, y: rect.bottom + 2 });
+  };
+
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <button
+        type="button"
+        title={disabled ? `${tip ?? label} — coming soon` : tip ?? label}
+        disabled={disabled}
+        onClick={toggle}
+        aria-haspopup="menu"
+        aria-expanded={!!open}
+        {...hoverable(disabled, "var(--surface-hover)")}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+          width: 60,
+          height: 62,
+          border: "1px solid transparent",
+          borderRadius: 6,
+          background: "transparent",
+          cursor: disabled ? "not-allowed" : "pointer",
+          color: disabled ? "var(--text-muted)" : "var(--text-primary)",
+          opacity: disabled ? 0.5 : 1,
+          padding: "6px 2px",
+        }}
+      >
+        <span style={{ display: "inline-flex", alignItems: "center", height: 24 }}>
+          {glyph ?? (icon && <Icon name={icon} size={22} />)}
+        </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 2, font: "11px/1.1 var(--font-sans)", textAlign: "center" }}>
+          {label}
+          <span style={{ color: "var(--text-muted)", display: "inline-flex" }}>
+            <Icon name="chevD" size={11} />
+          </span>
+        </span>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={label}
+          style={{
+            position: "fixed",
+            left: open.x,
+            top: open.y,
+            minWidth: 172,
+            background: "var(--surface-raised)",
+            border: "1px solid var(--border-hairline)",
+            borderRadius: 6,
+            boxShadow: "var(--shadow-popover)",
+            padding: 4,
+            zIndex: 40,
+            display: "flex",
+            flexDirection: "column",
+            gap: 1,
+          }}
+        >
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(null);
+                item.onPick();
+              }}
+              {...hoverable(false, "var(--surface-hover)")}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                height: 26,
+                padding: "0 8px 0 6px",
+                border: "none",
+                borderRadius: 4,
+                background: "transparent",
+                cursor: "pointer",
+                color: "var(--text-primary)",
+                width: "100%",
+                textAlign: "left",
+              }}
+            >
+              <span style={{ display: "inline-flex", width: 17, justifyContent: "center", color: "var(--text-muted)" }}>
+                {item.glyph ?? (item.icon && <Icon name={item.icon} size={15} />)}
+              </span>
+              <span style={{ font: "12px/1 var(--font-sans)", whiteSpace: "nowrap" }}>{item.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

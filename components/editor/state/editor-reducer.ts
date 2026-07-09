@@ -301,6 +301,7 @@ export type EditorAction =
     }
   | { type: "INSERT_HEADING"; anchorId: string | null; where: "above" | "below" }
   | { type: "INSERT_PLOT"; kind: PlotKind; anchorId: string | null; where: "above" | "below" }
+  | { type: "INSERT_CONTROL"; kind: ControlKind; anchorId: string | null; where: "above" | "below" }
   | { type: "DELETE_REGION"; id: string }
   | { type: "DELETE_SELECTED" }
   | { type: "DUPLICATE_REGION"; id: string }
@@ -1175,6 +1176,46 @@ function reduce(
       const region = newRegion("plot");
       if (region.type === "plot") region.kind = action.kind;
       const content = mutate(state.content, (next) => {
+        if (!action.anchorId) {
+          next.rows.push(singleColumnRow([region]));
+          return;
+        }
+        const loc = locate(next, action.anchorId);
+        if (!loc) {
+          next.rows.push(singleColumnRow([region]));
+          return;
+        }
+        const at = loc.index + (action.where === "below" ? 1 : 0);
+        loc.container.splice(at, 0, region);
+      });
+      return touched(state, content, {
+        selectedId: region.id,
+        selectedIds: [region.id],
+        editingId: null,
+      });
+    }
+    case "INSERT_CONTROL": {
+      // Like INSERT_PLOT: the ribbon's control-kind menu is a single dispatch.
+      // Kind-appropriate seeds so the region renders sensibly before the
+      // inspector configures it (a checkbox is boolean, a choice control needs
+      // options to show); binding stays empty and out of engine scope.
+      const region = newRegion("control");
+      const content = mutate(state.content, (next) => {
+        if (region.type === "control") {
+          region.kind = action.kind;
+          if (action.kind === "checkbox") {
+            region.valueType = "boolean";
+            region.value = false;
+          } else if (action.kind === "textbox" || action.kind === "button") {
+            region.valueType = "text";
+            region.value = "";
+          } else if (action.kind !== "slider") {
+            // dropdown / combo / radio / listbox — choice controls.
+            region.valueType = "text";
+            region.value = "";
+            region.options = [{ value: "Option 1" }, { value: "Option 2" }];
+          }
+        }
         if (!action.anchorId) {
           next.rows.push(singleColumnRow([region]));
           return;

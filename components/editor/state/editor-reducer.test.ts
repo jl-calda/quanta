@@ -1244,6 +1244,51 @@ describe("area region", () => {
   });
 });
 
+describe("INSERT_CONTROL", () => {
+  it("inserts a control with the picked kind, selected but not editing", () => {
+    const s = editorReducer(freshState(twoColDoc), {
+      type: "INSERT_CONTROL",
+      kind: "checkbox",
+      anchorId: "A",
+      where: "below",
+    });
+    const region = s.content.rows[0].cells[0].regions[1] as ControlRegion;
+    expect(region.type).toBe("control");
+    expect(region.kind).toBe("checkbox");
+    // Kind-appropriate seed: a checkbox is boolean off, not the slider default.
+    expect(region.valueType).toBe("boolean");
+    expect(region.value).toBe(false);
+    expect(s.selectedId).toBe(region.id);
+    expect(s.editingId).toBeNull();
+    expect(s.saveState).toBe("unsaved");
+  });
+
+  it("seeds choice controls with starter options so they render pickable", () => {
+    const s = editorReducer(freshState(twoColDoc), {
+      type: "INSERT_CONTROL",
+      kind: "radio",
+      anchorId: null,
+      where: "below",
+    });
+    const region = s.content.rows.at(-1)!.cells[0].regions[0] as ControlRegion;
+    expect(region.kind).toBe("radio");
+    expect(region.options?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps the slider's numeric defaults", () => {
+    const s = editorReducer(freshState(twoColDoc), {
+      type: "INSERT_CONTROL",
+      kind: "slider",
+      anchorId: null,
+      where: "below",
+    });
+    const region = s.content.rows.at(-1)!.cells[0].regions[0] as ControlRegion;
+    expect(region.kind).toBe("slider");
+    expect(region.valueType).toBe("number");
+    expect(region.options).toBeUndefined();
+  });
+});
+
 describe("LOCK_AREA / UNLOCK_AREA — the lock guard", () => {
   const lockedDoc = (locked = true): WorksheetContent => ({
     version: 1,
