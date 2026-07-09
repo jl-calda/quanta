@@ -2,6 +2,47 @@
 
 Running log of non-obvious choices, per CLAUDE.md. Newest first.
 
+## Function library Phase 2 — lookups engine-wide, root/polyroots, matrix/string/stats families
+
+- **Lookups went engine-wide and lookups.ts became a factory.** `makeLookupFunctions(math)`
+  registers Vlookup/Hlookup/INDEX/Match/Interp/linterp via `registerLibraryFunctions`; the
+  per-table-cell scope injection (`table.ts`) is gone — one copy everywhere (math regions,
+  programs, plots, tables). The factory conversion is load-bearing, not stylistic: lookups.ts
+  used to import `./math`, and once functions/index.ts (which math.ts runs at init) needed its
+  values, the circular edge broke under vite-node's module runner whenever lookups loaded first.
+  Family factories never import ../math — that's the rule that keeps init acyclic.
+- **BREAKING: `Index` → `INDEX`.** Registering a function named `Index` engine-wide clobbers
+  mathjs's `Index` **class**, which compiled `A[i, j]` accessor nodes construct (`new
+  type.Index`) — matrix indexing died sheet-wide. The lookup is now `INDEX` (Excel-style, like
+  the text family). Old table formulas using `Index(...)` must be renamed.
+- **`root` is a lazy (rawArgs) inline function** — secant from a scope guess (`root(f(x), x)`)
+  or bracketed bisection+secant (`root(f(x), x, a, b)`); the guess/bracket unit becomes the
+  answer's unit; solves on magnitudes. The bracketed form's unknown is compile-time BOUND
+  (parse.ts `iteratorBoundVar`), so `x := root(x^2-2, x, 1, 2)` isn't a circular reference; the
+  2-arg form deliberately keeps `x` as a dependency — its value IS the guess. rawArgs scope
+  arrives Map-like (PartitionedMap), so the solver binds the unknown by mutate-and-restore on
+  the live scope, never `{...spread}`.
+- **`polyroots` = companion matrix + `eigs`**, ascending Mathcad coefficient order, complex
+  roots included, deterministically sorted (re, then im); near-zero leading coefficients trimmed
+  against the coefficient scale. Unitless by contract.
+- **vector.ts**: structural ops (rows/cols/length/last, augment/stack/submatrix, reverse,
+  csort/rsort) pass Units straight through; numeric ops (rank/svds/svd/norms/geninv/cholesky/
+  genvals) strip one consistent unit → compute → reattach (svd's stacked [U; V] factors are
+  dimensionless; cholesky attaches √unit). SVD is an in-house one-sided Jacobi (~60 lines) —
+  mathjs has none. `sort` overrides the builtin with a unit-aware vector sort (SI-base ordering)
+  but DELEGATES to the captured mathjs sort for matrix/comparator forms. `tr` sums the diagonal
+  via math.add because mathjs `trace` rejects Units.
+- **stats2.ts preserves Prime's case pairs**: `var`/`stdev` population (÷n), `Var`/`Stdev`
+  sample (÷n−1); `cvar` = covariance (not coefficient of variation); skew/kurt use Prime's
+  sample-corrected formulas; hist/histogram bin for plotting. mathjs `variance`/`std`/`corr`
+  stay untouched.
+- **strings2.ts deviates from Prime on indexing, deliberately**: substr/search are 1-BASED and
+  `search` returns 0 (not −1) when absent — consistent with the app-wide 1-based convention
+  (INDEX/Match/MID/FIND). Noted in the catalog entries.
+- Catalog updated: interp/Vlookup/root/polyroots examples now call the real functions (the
+  "engine doesn't implement" caveat is gone); ~30 new entries across lookup/solving/matrix/
+  string/stats/engineering. Runtime-verified via dev-verify harness (deleted before commit).
+
 ## Programming robustness — break / continue / on error / vector-for / recursion cap (Phase 1)
 
 - **Signal-based interpreter.** `ExecOut` went from `{returned, value}` to `{signal:

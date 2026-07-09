@@ -3,10 +3,10 @@
  *
  * The function half of the Reference library, grouped by the mockup's eight
  * subcategories. Worked examples are authored in engine-evaluable mathjs so the
- * detail pane runs them live — the rendered result can never drift. For Mathcad
- * functions the engine doesn't yet implement (interp, Vlookup, root, Odesolve),
+ * detail pane runs them live — the rendered result can never drift. For the few
+ * region-level constructs a plain expression can't run (Odesolve, minimize),
  * the example demonstrates the *operation* with engine-native math while the
- * signature, parameters, and prose still teach the real function.
+ * signature, parameters, and prose still teach the real construct.
  *
  * `insert` is the signature skeleton dropped at the caret for the user to fill.
  */
@@ -38,7 +38,7 @@ export const FUNCTIONS: FunctionRef[] = [
         rows: [["10", "0.74"], ["15", "0.86"], ["20", "0.95"], ["30", "1.08"]],
         highlightRows: [1, 2],
       },
-      regions: ["qp := 0.86 kPa + (17 m - 15 m)/(20 m - 15 m) * (0.95 kPa - 0.86 kPa)"],
+      regions: ["qp := interp([10 m, 15 m, 20 m, 30 m], [0.74 kPa, 0.86 kPa, 0.95 kPa, 1.08 kPa], 17 m)"],
       units: ["kPa"],
       format: { decimals: 2, trailingZeros: true },
     },
@@ -66,10 +66,29 @@ export const FUNCTIONS: FunctionRef[] = [
         rows: [["12", "84.3", "800"], ["16", "157", "800"], ["20", "245", "800"]],
         highlightRows: [1],
       },
-      regions: ["A_s := 157 mm^2"],
+      regions: ["A_s := Vlookup(16 mm, [[12 mm, 84.3 mm^2], [16 mm, 157 mm^2], [20 mm, 245 mm^2]], 2)"],
     },
   }),
-  F({ id: "linterp", cat: "lookup", name: "linterp", sig: "linterp(vx, vy, x)", tag: "Lookup & data", desc: "Piecewise-linear interpolation that also extrapolates beyond the data.", params: [["vx", "vector", "x-data."], ["vy", "vector", "y-data."], ["x", "real", "Point to evaluate."]], units: "Result carries the units of vy.", related: ["interp", "Vlookup"], insert: "linterp(vx, vy, x)" }),
+  F({
+    id: "linterp",
+    cat: "lookup",
+    name: "linterp",
+    sig: "linterp(vx, vy, x)",
+    tag: "Lookup & data",
+    desc: "Piecewise-linear interpolation that also extrapolates beyond the data.",
+    params: [["vx", "vector", "x-data."], ["vy", "vector", "y-data."], ["x", "real", "Point to evaluate."]],
+    units: "Result carries the units of vy.",
+    related: ["interp", "Vlookup"],
+    insert: "linterp(vx, vy, x)",
+    example: {
+      caption: "Extrapolating a settlement trend one interval past the data:",
+      regions: ["s := linterp([1, 2, 3], [4 mm, 6 mm, 8 mm], 4)"],
+      units: ["mm"],
+    },
+  }),
+  F({ id: "hlookup", cat: "lookup", name: "Hlookup", sig: "Hlookup(value, table, row, [match])", tag: "Lookup & data", desc: "Finds a value in the first row of a table and returns a cell from the same column.", params: [["value", "real | string", "Value to search for in row 1."], ["table", "matrix", "The lookup range."], ["row", "integer", "Row index of the value to return."], ["[match]", "flag", "0 exact (default), 1 nearest-below, -1 nearest-above."]], units: "Returns the stored cell value with its units.", related: ["vlookup", "match"], insert: "Hlookup(value, table, row)" }),
+  F({ id: "index-fn", cat: "lookup", name: "INDEX", sig: "INDEX(table, i, [j])", tag: "Lookup & data", desc: "The element at row i, column j of a table (1-based); INDEX(v, i) for a vector.", params: [["table", "matrix", "Source range."], ["i", "integer", "Row."], ["[j]", "integer", "Column (default 1)."]], units: "Returns the stored value with its units.", related: ["match", "vlookup"], insert: "INDEX(table, i, j)", example: { caption: "Picking the second load case from a vector:", regions: ["P := INDEX([120 kN, 150 kN, 90 kN], 2)"] } }),
+  F({ id: "match", cat: "lookup", name: "Match", sig: "Match(value, vector, [match])", tag: "Lookup & data", desc: "The 1-based position of a value in a vector.", params: [["value", "any", "Value to find."], ["vector", "vector", "Values searched."], ["[match]", "flag", "0 exact (default), 1 nearest-below, -1 nearest-above."]], units: "Dimensionless position; the search compares dimensionally.", related: ["index-fn", "vlookup"], insert: "Match(value, vector)", example: { caption: "Finding which row a 16 mm bolt occupies:", regions: ["row := Match(16 mm, [12 mm, 16 mm, 20 mm])"] } }),
 
   /* ---- math & trig ---- */
   F({
@@ -216,6 +235,28 @@ export const FUNCTIONS: FunctionRef[] = [
   }),
   F({ id: "median", cat: "stats", name: "median", sig: "median(A)", tag: "Statistics", desc: "Median (middle value) of a data set.", params: [["A", "vector | matrix", "Data."]], units: "Keeps the unit of the data.", related: ["mean", "std"], insert: "median(A)" }),
   F({ id: "std", cat: "stats", name: "std", sig: "std(A)", tag: "Statistics", desc: "Standard deviation of a data set.", params: [["A", "vector | matrix", "Data."]], units: "Keeps the unit of the data.", related: ["mean", "median"], insert: "std(A)" }),
+  F({
+    id: "var-pop",
+    cat: "stats",
+    name: "var / Var",
+    sig: "var(A) · Var(A)",
+    tag: "Statistics",
+    desc: "Variance of a data set — lowercase var divides by n (population), capital Var by n−1 (sample), Mathcad's case pair.",
+    params: [["A", "vector", "Data."]],
+    units: "Carries the square of the data's unit.",
+    related: ["stdev-pop", "cvar", "std"],
+    insert: "Var(A)",
+    example: { caption: "Population vs sample variance of the same data:", regions: ["p := var([2, 4, 4, 4, 5, 5, 7, 9])", "s := Var([2, 4, 4, 4, 5, 5, 7, 9])"] },
+  }),
+  F({ id: "stdev-pop", cat: "stats", name: "stdev / Stdev", sig: "stdev(A) · Stdev(A)", tag: "Statistics", desc: "Standard deviation — lowercase is population (÷ n), capital is sample (÷ n−1).", params: [["A", "vector", "Data."]], units: "Keeps the unit of the data.", related: ["var-pop", "std"], insert: "Stdev(A)" }),
+  F({ id: "corr", cat: "stats", name: "corr", sig: "corr(A, B)", tag: "Statistics", desc: "Pearson correlation coefficient of two paired data vectors.", params: [["A", "vector", "First data set."], ["B", "vector", "Second data set, same length."]], units: "Dimensionless, between -1 and 1.", related: ["cvar", "mean"], insert: "corr(A, B)" }),
+  F({ id: "cvar", cat: "stats", name: "cvar", sig: "cvar(A, B)", tag: "Statistics", desc: "Population covariance of two paired data vectors.", params: [["A", "vector", "First data set."], ["B", "vector", "Second data set, same length."]], units: "Carries unit(A) · unit(B).", related: ["var-pop", "corr"], insert: "cvar(A, B)" }),
+  F({ id: "skew", cat: "stats", name: "skew", sig: "skew(A)", tag: "Statistics", desc: "Sample skewness — the asymmetry of the data's distribution.", params: [["A", "vector", "At least three values."]], units: "Dimensionless.", related: ["kurt", "stdev-pop"], insert: "skew(A)" }),
+  F({ id: "kurt", cat: "stats", name: "kurt", sig: "kurt(A)", tag: "Statistics", desc: "Sample excess kurtosis — the weight of the distribution's tails.", params: [["A", "vector", "At least four values."]], units: "Dimensionless.", related: ["skew", "stdev-pop"], insert: "kurt(A)" }),
+  F({ id: "gmean", cat: "stats", name: "gmean", sig: "gmean(A)", tag: "Statistics", desc: "Geometric mean of positive data (Mathcad name for GEOMEAN).", params: [["A", "vector", "Positive values."]], units: "Keeps the unit of the data.", related: ["hmean", "mean"], insert: "gmean(A)" }),
+  F({ id: "hmean", cat: "stats", name: "hmean", sig: "hmean(A)", tag: "Statistics", desc: "Harmonic mean of positive data (Mathcad name for HARMEAN).", params: [["A", "vector", "Positive values."]], units: "Keeps the unit of the data.", related: ["gmean", "mean"], insert: "hmean(A)" }),
+  F({ id: "hist", cat: "stats", name: "hist", sig: "hist(intervals, data)", tag: "Statistics", desc: "Counts data points falling in each interval between the given bin edges.", params: [["intervals", "vector", "Ascending bin edges."], ["data", "vector", "Values to bin."]], units: "Counts are dimensionless; edges and data compare dimensionally.", related: ["histogram", "median"], insert: "hist(intervals, data)", example: { caption: "Two bins over [0, 1, 2]:", regions: ["counts := hist([0, 1, 2], [0.5, 1.5, 1.7])"] } }),
+  F({ id: "histogram", cat: "stats", name: "histogram", sig: "histogram(n, data)", tag: "Statistics", desc: "Splits the data range into n equal bins and returns [midpoint, count] rows — ready to plot.", params: [["n", "integer", "Number of bins."], ["data", "vector", "Values to bin."]], units: "Midpoints keep the data's unit.", related: ["hist", "median"], insert: "histogram(n, data)" }),
 
   /* ---- solving ---- */
   F({
@@ -230,18 +271,33 @@ export const FUNCTIONS: FunctionRef[] = [
       ["x", "variable", "The unknown, with a guess value."],
       ["[a, b]", "real", "Optional bracketing interval."],
     ],
-    units: "x keeps the units of its guess; f is evaluated dimensionally at each step.",
+    units: "x keeps the units of its guess or bracket; f is evaluated dimensionally at each step.",
     related: ["polyroots", "minimize", "Odesolve"],
-    insert: "root(f(x), x)",
+    insert: "root(f(x), x, a, b)",
     example: {
-      caption: "x = 2 solves x² − 5x + 6 = 0 — substituting it back returns zero:",
-      regions: ["x := 2", "f := x^2 - 5*x + 6"],
+      caption: "The positive root of x² − 5x + 6 nearest the bracket [1.5, 2.5]:",
+      regions: ["x := root(x^2 - 5 x + 6, x, 1.5, 2.5)"],
       format: { decimals: 2 },
       tone: "pass",
     },
   }),
-  F({ id: "minimize", cat: "solving", name: "minimize", sig: "minimize(f, x₀)", tag: "Solving", desc: "Finds the x that minimises f, starting from guess x₀.", params: [["f", "expression", "Objective function."], ["x₀", "real | vector", "Starting guess."]], units: "x₀ sets the units of the optimisation variable.", related: ["root", "polyroots"], insert: "minimize(f, x0)" }),
-  F({ id: "polyroots", cat: "solving", name: "polyroots", sig: "polyroots(v)", tag: "Solving", desc: "All roots of a polynomial given its coefficient vector.", params: [["v", "vector", "Coefficients, highest power first."]], units: "Coefficients should be dimensionally consistent.", related: ["root", "minimize"], insert: "polyroots(v)" }),
+  F({ id: "minimize", cat: "solving", name: "minimize", sig: "minimize(f, x₀)", tag: "Solving", desc: "Solve-block algorithm: finds the x that minimises f, starting from guess x₀ (insert a Solve block).", params: [["f", "expression", "Objective function."], ["x₀", "real | vector", "Starting guess."]], units: "x₀ sets the units of the optimisation variable.", related: ["root", "polyroots"], insert: "minimize(f, x0)" }),
+  F({
+    id: "polyroots",
+    cat: "solving",
+    name: "polyroots",
+    sig: "polyroots(v)",
+    tag: "Solving",
+    desc: "All roots of a polynomial — real and complex — from its ascending coefficient vector.",
+    params: [["v", "vector", "Coefficients [a₀, a₁, …], constant term first."]],
+    units: "Coefficients must be unitless; divide the polynomial through by its units first.",
+    related: ["root", "minimize"],
+    insert: "polyroots(v)",
+    example: {
+      caption: "Both roots of x² − 3x + 2, from its coefficients [2, −3, 1]:",
+      regions: ["r := polyroots([2, -3, 1])"],
+    },
+  }),
   F({ id: "odesolve", cat: "solving", name: "Odesolve", sig: "Odesolve(x, b, [steps])", tag: "Solving", desc: "Solves an ODE defined in a solve block over [0, b].", params: [["x", "variable", "Independent variable."], ["b", "real", "Upper limit of the solution interval."], ["[steps]", "integer", "Optional number of integration steps."]], units: "Solution and derivatives track the units declared in the solve block.", related: ["root", "polyroots"], insert: "Odesolve(x, b)" }),
 
   /* ---- matrix & vector ---- */
@@ -284,6 +340,25 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ["x := lsolve([[2, 1], [1, 3]], [3, 5])"],
     },
   }),
+  F({ id: "rows", cat: "matrix", name: "rows / cols", sig: "rows(M) · cols(M)", tag: "Matrix & vector", desc: "Number of rows / columns in a matrix.", params: [["M", "matrix", "Input matrix or vector."]], units: "Dimensionless counts.", related: ["length-fn", "last"], insert: "rows(M)" }),
+  F({ id: "length-fn", cat: "matrix", name: "length", sig: "length(v)", tag: "Matrix & vector", desc: "Number of elements in a vector.", params: [["v", "vector", "Input vector."]], units: "Dimensionless count.", related: ["rows", "last"], insert: "length(v)" }),
+  F({ id: "last", cat: "matrix", name: "last", sig: "last(v)", tag: "Matrix & vector", desc: "The final element of a vector.", params: [["v", "vector", "Input vector."]], units: "Keeps the element's unit.", related: ["length-fn", "rows"], insert: "last(v)" }),
+  F({ id: "augment", cat: "matrix", name: "augment", sig: "augment(A, B, …)", tag: "Matrix & vector", desc: "Joins matrices side by side (same row count); vectors join as columns.", params: [["A, B, …", "matrix", "Matrices with equal row counts."]], units: "Element units pass through.", related: ["stack", "submatrix"], insert: "augment(A, B)", example: { caption: "Pairing diameters with areas as table columns:", regions: ["T := augment([12 mm, 16 mm], [84.3 mm^2, 157 mm^2])"] } }),
+  F({ id: "stack", cat: "matrix", name: "stack", sig: "stack(A, B, …)", tag: "Matrix & vector", desc: "Stacks matrices on top of each other (same column count).", params: [["A, B, …", "matrix", "Matrices with equal column counts."]], units: "Element units pass through.", related: ["augment", "submatrix"], insert: "stack(A, B)" }),
+  F({ id: "submatrix", cat: "matrix", name: "submatrix", sig: "submatrix(A, ir, jr, ic, jc)", tag: "Matrix & vector", desc: "The block of A from rows ir–jr and columns ic–jc (1-based, inclusive).", params: [["A", "matrix", "Source matrix."], ["ir, jr", "integer", "First and last row."], ["ic, jc", "integer", "First and last column."]], units: "Element units pass through.", related: ["augment", "stack"], insert: "submatrix(A, 1, 2, 1, 2)" }),
+  F({ id: "sort", cat: "matrix", name: "sort", sig: "sort(v)", tag: "Matrix & vector", desc: "Vector sorted ascending — unit-aware, so 50 cm sorts before 1 m.", params: [["v", "vector", "Values to sort."]], units: "Elements keep their units; ordering compares dimensionally.", related: ["csort", "reverse"], insert: "sort(v)" }),
+  F({ id: "csort", cat: "matrix", name: "csort / rsort", sig: "csort(M, j) · rsort(M, i)", tag: "Matrix & vector", desc: "Reorders whole rows so column j ascends (csort), or whole columns so row i ascends (rsort).", params: [["M", "matrix", "Data."], ["j / i", "integer", "Key column / key row (1-based)."]], units: "Rows and columns move intact with their units.", related: ["sort", "reverse"], insert: "csort(M, 1)" }),
+  F({ id: "reverse", cat: "matrix", name: "reverse", sig: "reverse(v)", tag: "Matrix & vector", desc: "Vector elements (or matrix rows) in reverse order.", params: [["v", "vector | matrix", "Input."]], units: "Element units pass through.", related: ["sort", "csort"], insert: "reverse(v)" }),
+  F({ id: "rank", cat: "matrix", name: "rank", sig: "rank(M)", tag: "Matrix & vector", desc: "The number of linearly independent rows (via singular values).", params: [["M", "matrix", "Input matrix."]], units: "Dimensionless count.", related: ["svds", "det"], insert: "rank(M)" }),
+  F({ id: "tr", cat: "matrix", name: "tr", sig: "tr(M)", tag: "Matrix & vector", desc: "Trace — the sum of the main diagonal of a square matrix.", params: [["M", "matrix", "Square matrix."]], units: "Keeps the diagonal's unit.", related: ["det", "rank"], insert: "tr(M)" }),
+  F({ id: "geninv", cat: "matrix", name: "geninv", sig: "geninv(M)", tag: "Matrix & vector", desc: "Moore–Penrose pseudoinverse — the least-squares inverse of any (even non-square) matrix.", params: [["M", "matrix", "Input matrix with one consistent unit, or unitless."]], units: "The unit inverts, like inv.", related: ["inv", "svds"], insert: "geninv(M)" }),
+  F({ id: "svds", cat: "matrix", name: "svds / svd", sig: "svds(M) · svd(M)", tag: "Matrix & vector", desc: "Singular values, descending (svds); svd returns the stacked factors [U; V] with M = U·diag(svds)·Vᵀ.", params: [["M", "matrix", "Input matrix."]], units: "Singular values carry the matrix's unit; U and V are dimensionless.", related: ["rank", "eigenvalues", "geninv"], insert: "svds(M)" }),
+  F({ id: "norms", cat: "matrix", name: "norm1 / norm2 / norme / normi", sig: "norm1(M) · norm2(M) · norme(M) · normi(M)", tag: "Matrix & vector", desc: "Matrix / vector norms: max column sum, largest singular value, Frobenius, max row sum.", params: [["M", "matrix | vector", "Input."]], units: "Each norm carries the element unit.", related: ["svds", "rank"], insert: "norm2(M)" }),
+  F({ id: "cholesky", cat: "matrix", name: "cholesky", sig: "cholesky(M)", tag: "Matrix & vector", desc: "The lower-triangular L with L·Lᵀ = M, for symmetric positive-definite M.", params: [["M", "matrix", "Symmetric positive-definite matrix."]], units: "L carries the square root of M's unit.", related: ["eigenvalues", "lsolve"], insert: "cholesky(M)", example: { caption: "Factoring a small SPD matrix:", regions: ["L := cholesky([[4, 2], [2, 3]])"] } }),
+  F({ id: "genvals", cat: "matrix", name: "genvals", sig: "genvals(A, B)", tag: "Matrix & vector", desc: "Generalized eigenvalues λ solving A·x = λ·B·x (e.g. buckling / modal problems).", params: [["A", "matrix", "Stiffness-like square matrix."], ["B", "matrix", "Mass-like square matrix, non-singular."]], units: "Unitless matrices; λ may be complex.", related: ["eigenvalues", "svds"], insert: "genvals(A, B)" }),
+  F({ id: "xy2pol", cat: "engineering", name: "xy2pol / pol2xy", sig: "xy2pol(x, y) · pol2xy(r, θ)", tag: "Engineering", desc: "Cartesian ↔ polar: [r, θ] with θ = atan2(y, x) in radians.", params: [["x, y / r, θ", "real", "Coordinates; x and y share a unit."]], units: "r keeps the length unit; angles are radians.", related: ["cyl2xyz", "sph2xyz", "hypot"], insert: "xy2pol(x, y)", example: { caption: "Resultant and direction of two force components:", regions: ["R := xy2pol(3 kN, 4 kN)"] } }),
+  F({ id: "cyl2xyz", cat: "engineering", name: "cyl2xyz / xyz2cyl", sig: "cyl2xyz(r, θ, z) · xyz2cyl(x, y, z)", tag: "Engineering", desc: "Cylindrical ↔ Cartesian coordinates, θ in radians.", params: [["r, θ, z / x, y, z", "real", "Coordinates; lengths share a unit."]], units: "Lengths keep their unit; angles are radians.", related: ["xy2pol", "sph2xyz"], insert: "cyl2xyz(r, theta, z)" }),
+  F({ id: "sph2xyz", cat: "engineering", name: "sph2xyz / xyz2sph", sig: "sph2xyz(r, θ, φ) · xyz2sph(x, y, z)", tag: "Engineering", desc: "Spherical ↔ Cartesian: θ = azimuth, φ = polar angle from +z, both radians.", params: [["r, θ, φ / x, y, z", "real", "Coordinates; lengths share a unit."]], units: "Lengths keep their unit; angles are radians.", related: ["cyl2xyz", "xy2pol"], insert: "sph2xyz(r, theta, phi)" }),
 
   /* ---- programming ---- */
   F({ id: "if", cat: "programming", name: "if", sig: "if(cond, then, else)", tag: "Programming", desc: "Returns then when cond is true, otherwise else.", params: [["cond", "boolean", "Condition to test."], ["then", "any", "Value if true."], ["else", "any", "Value if false."]], units: "then and else should share a dimension.", related: ["and", "or"], insert: "if(cond, then, else)" }),
@@ -313,6 +388,14 @@ export const FUNCTIONS: FunctionRef[] = [
   F({ id: "concat", cat: "string", name: "concat", sig: "concat(s1, s2, …)", tag: "String", desc: "Joins two or more strings into one.", params: [["s1, s2, …", "string", "Strings to join."]], units: "Not applicable.", related: ["format", "number"], insert: 'concat(s1, s2)' }),
   F({ id: "format", cat: "string", name: "format", sig: "format(x)", tag: "String", desc: "Formats a value as a string for labels and notes.", params: [["x", "any", "Value to render."]], units: "Carries the value's unit into the text.", related: ["concat", "number"], insert: "format(x)" }),
   F({ id: "number", cat: "string", name: "number", sig: "number(s)", tag: "String", desc: "Parses a numeric string into a number.", params: [["s", "string", "Text to parse."]], units: "Dimensionless unless a unit is appended.", related: ["format", "concat"], insert: "number(s)" }),
+  F({ id: "num2str", cat: "string", name: "num2str", sig: "num2str(x)", tag: "String", desc: "Renders a value — units included — as text.", params: [["x", "any", "Value to render."]], units: "The unit becomes part of the text.", related: ["str2num", "concat"], insert: "num2str(x)", example: { caption: "Labelling a computed load:", regions: ['label := num2str(12 kN)'] } }),
+  F({ id: "str2num", cat: "string", name: "str2num", sig: "str2num(s)", tag: "String", desc: "Parses plain numeric text into a number (strict: no units, no words).", params: [["s", "string", "Numeric text like \"12.5\" or \"3e4\"."]], units: "Dimensionless.", related: ["num2str", "number"], insert: "str2num(s)" }),
+  F({ id: "strlen", cat: "string", name: "strlen", sig: "strlen(s)", tag: "String", desc: "Number of characters in a string.", params: [["s", "string", "Input text."]], units: "Dimensionless count.", related: ["substr", "search-str"], insert: "strlen(s)" }),
+  F({ id: "substr", cat: "string", name: "substr", sig: "substr(s, start, n)", tag: "String", desc: "n characters of s from a 1-based start position (Quanta convention; Prime counts from 0).", params: [["s", "string", "Source text."], ["start", "integer", "1-based first character."], ["n", "integer", "Characters to take."]], units: "Not applicable.", related: ["strlen", "search-str"], insert: "substr(s, 1, 3)" }),
+  F({ id: "search-str", cat: "string", name: "search", sig: "search(s, sub, [start])", tag: "String", desc: "1-based position of sub inside s (0 when absent — Quanta convention; Prime returns −1). Case-sensitive.", params: [["s", "string", "Text to scan."], ["sub", "string", "Substring to find."], ["[start]", "integer", "1-based position to start from."]], units: "Dimensionless position.", related: ["substr", "strlen"], insert: 'search(s, "sub")' }),
+  F({ id: "str2vec", cat: "string", name: "str2vec / vec2str", sig: "str2vec(s) · vec2str(v)", tag: "String", desc: "String ↔ vector of character codes.", params: [["s / v", "string / vector", "Text, or a vector of character codes."]], units: "Codes are dimensionless.", related: ["strlen", "num2str"], insert: "str2vec(s)" }),
+  F({ id: "isarray", cat: "programming", name: "IsArray / IsScalar / IsString / IsNaN", sig: "IsArray(x) · IsScalar(x) · IsString(x) · IsNaN(x)", tag: "Programming", desc: "Type tests for program branches: matrix/vector, single value, text, or not-a-number.", params: [["x", "any", "Value to test."]], units: "Boolean results.", related: ["onerror", "error"], insert: "IsArray(x)" }),
+  F({ id: "unitsof", cat: "programming", name: "UnitsOf / SIUnitsOf", sig: "UnitsOf(x) · SIUnitsOf(x)", tag: "Programming", desc: "The units of x as a value-1 quantity (1 when unitless); SIUnitsOf reduces to SI base units. Divide by it to strip units.", params: [["x", "any", "Value whose units are wanted."]], units: "A value-1 quantity of x's dimension.", related: ["isarray", "error"], insert: "x / UnitsOf(x)", example: { caption: "Stripping units to feed a dimensionless formula:", regions: ["q := 12 kN / UnitsOf(12 kN)"] } }),
 
   /* ---- engineering ---- */
   F({ id: "reynolds", cat: "engineering", name: "Re", sig: "Re(ρ, v, L, μ)", tag: "Engineering", desc: "Reynolds number characterising a flow regime.", params: [["ρ", "density", "Fluid density."], ["v", "velocity", "Flow velocity."], ["L", "length", "Characteristic length."], ["μ", "viscosity", "Dynamic viscosity."]], units: "Dimensionless result; arguments are checked for consistency.", related: ["sqrt"], insert: "rho * v * L / mu" }),

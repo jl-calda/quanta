@@ -210,10 +210,16 @@ export function parseRegion(source: string): ParsedRegion {
  * The locally-bound index of an iterator call, or null. The index of a 4-arg
  * `summation`/`product` (`(i, lo, hi, body)`) and of any `integral`
  * (`(x, a, b, f)`) is bound, not a dependency. The 2-arg `summation(i, expr)`
- * form returns null — there `i` is a real range-variable reference.
+ * form returns null — there `i` is a real range-variable reference. The
+ * bracketed `root(f, x, a, b)` binds its unknown `x` the same way; the 2-arg
+ * `root(f, x)` keeps `x` as a dependency (its value IS the guess).
  */
 function iteratorBoundVar(n: FunctionNodeLike): string | null {
   const name = n.fn?.name;
+  if (name === "root" && n.args?.length === 4) {
+    const unknown = n.args[1];
+    return isSymbolNode(unknown) ? unknown.name : null;
+  }
   const first = n.args?.[0];
   if (!isSymbolNode(first)) return null;
   if ((name === "summation" || name === "product") && n.args?.length === 4) return first.name;

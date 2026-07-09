@@ -64,7 +64,7 @@ export {
   type TableCellResult,
   type TableCellKind,
 } from "./table";
-export { Vlookup, Hlookup, Index, Match, Interp, LOOKUP_FUNCTIONS } from "./lookups";
+export { makeLookupFunctions } from "./lookups";
 export {
   tableViewOrder,
   type TableViewArgs,

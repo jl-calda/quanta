@@ -20,6 +20,11 @@ import { makeLogicalFunctions } from "./logical";
 import { makeTextFunctions } from "./text";
 import { makeDateFunctions } from "./date";
 import { makeTypecheckFunctions } from "./typecheck";
+import { makeSolvingFunctions } from "./solving";
+import { makeVectorFunctions } from "./vector";
+import { makeStrings2Functions } from "./strings2";
+import { makeStats2Functions } from "./stats2";
+import { makeLookupFunctions } from "../lookups";
 
 type Fn = (...args: unknown[]) => unknown;
 
@@ -31,7 +36,13 @@ function libraryFunctions(math: MathJsInstance): Record<string, Fn> {
     ...makeLogicalFunctions(),
     ...makeTextFunctions(),
     ...makeDateFunctions(),
-    ...makeTypecheckFunctions(),
+    ...makeTypecheckFunctions(math),
+    ...makeSolvingFunctions(math),
+    ...makeVectorFunctions(math),
+    ...makeStrings2Functions(),
+    ...makeStats2Functions(math),
+    // Lookups & interpolation (lookups.ts) — engine-wide, not per-table-cell.
+    ...makeLookupFunctions(math),
   };
 }
 
@@ -47,4 +58,8 @@ export {
   makeTextFunctions,
   makeDateFunctions,
   makeTypecheckFunctions,
+  makeSolvingFunctions,
+  makeVectorFunctions,
+  makeStrings2Functions,
+  makeStats2Functions,
 };
