@@ -2,6 +2,37 @@
 
 Running log of non-obvious choices, per CLAUDE.md. Newest first.
 
+## Function library Phase 4 — curve fitting, splines, smoothing, FFT
+
+- **`lib/calc/nlls.ts` is a fresh compact Levenberg–Marquardt, NOT an extraction from
+  solve.ts.** The plan said "extract", but solve.ts's LM is welded to its bounds/units/
+  multistart problem types; pulling it out would churn a battle-tested module for ~50 shared
+  lines. The fitting LM is standalone (numeric Jacobian, deterministic), solve.ts and its tests
+  are untouched.
+- **Fit vectors are tagged plain-number vectors** consumed by Mathcad's 4-argument
+  `interp(s, vx, vy, x)`: `[1, end, n, x…, y…, y″…]` splines, `[2, k, c…]` regress,
+  `[3, span, n, x…, y…]` loess — JSONB-serializable, so fit results survive save/export.
+  `interp` is polymorphic at registration (functions/index.ts): 3 args → piecewise-linear
+  (lookups), 4 args → fit-vector evaluation.
+- **Spline end conditions are part of the tridiagonal system, not a post-solve patch** — the
+  first attempt patched y″ ends after a natural solve and a cubic-end spline of x³ evaluated
+  wrong between nodes. lspline y″=0, pspline y″₀=y″₁, cspline y″ linear across the end knots
+  (not-a-knot-style; a single cubic is reproduced exactly — test-enforced at 1e-9).
+- **line/slope/intercept/stderr/medfit are unit-aware** (slope carries unit(y)/unit(x));
+  everything feeding an optimizer or fit vector (linfit/genfit/expfit…/regress/loess/splines)
+  is plain-number by contract with a strip-units fix hint. medfit is the median–median line —
+  resistant when the outlier is a minority of its end third. genfit takes F(x, u); named models
+  (expfit/lgsfit/pwrfit/logfit/sinfit) ship heuristic default guesses, optional [a,b,c] vg.
+- **`supsmooth` is a fixed-span (30%) locally weighted linear smoother** — a documented
+  approximation of Friedman's variable-span supersmoother (cross-validated span selection isn't
+  worth its complexity here); stated in the catalog. **`predict` (Burg linear prediction) is
+  deliberately not implemented.**
+- **FFT conventions**: Mathcad-name-wins override of mathjs `fft`/`ifft` (raw kernels captured
+  pre-registration). fft/ifft = real 2ⁿ, symmetric 1/√N, N/2+1 coefficients kept and the
+  Hermitian mirror rebuilt on inversion (in ascending index order — the descending first draft
+  scrambled the spectrum); FFT/IFFT = 1/N EE convention; cfft/CFFT complex, any length.
+  Parseval + round-trips test-enforced.
+
 ## Function library Phase 3 — special functions + probability distributions (pure TS, no deps)
 
 - **special.ts** implements the classical cores in-house per the Phase 0 decision: Lanczos

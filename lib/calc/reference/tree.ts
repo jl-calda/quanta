@@ -14,6 +14,8 @@ export const TREE: ReferenceTree = {
     { id: "special", label: "Special functions" },
     { id: "stats", label: "Statistics" },
     { id: "probability", label: "Probability" },
+    { id: "fitting", label: "Curve fitting & smoothing" },
+    { id: "signal", label: "Signal / FFT" },
     { id: "solving", label: "Solving" },
     { id: "matrix", label: "Matrix & vector" },
     { id: "lookup", label: "Lookup & data" },

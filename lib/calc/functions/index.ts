@@ -26,6 +26,9 @@ import { makeStrings2Functions } from "./strings2";
 import { makeStats2Functions } from "./stats2";
 import { makeSpecialFunctions } from "./special";
 import { makeDistributionFunctions } from "./distributions";
+import { makeFittingFunctions } from "./fitting";
+import { makeSmoothingFunctions } from "./smoothing";
+import { makeFourierFunctions } from "./fourier";
 import { makeLookupFunctions } from "../lookups";
 
 type Fn = (...args: unknown[]) => unknown;
@@ -45,6 +48,9 @@ function libraryFunctions(math: MathJsInstance): Record<string, Fn> {
     ...makeStats2Functions(math),
     ...makeSpecialFunctions(),
     ...makeDistributionFunctions(),
+    ...makeSmoothingFunctions(math),
+    ...makeFourierFunctions(math),
+    ...makeFittingFunctions(math),
     // Lookups & interpolation (lookups.ts) — engine-wide, not per-table-cell.
     ...makeLookupFunctions(math),
   };
@@ -52,7 +58,17 @@ function libraryFunctions(math: MathJsInstance): Record<string, Fn> {
 
 /** Register the whole library onto the shared mathjs instance. */
 export function registerLibraryFunctions(math: MathJsInstance): void {
-  math.import(libraryFunctions(math) as Record<string, unknown>, { override: true });
+  const fns = libraryFunctions(math);
+
+  // `interp` is polymorphic like Mathcad's: 3 args → piecewise-linear
+  // (lookups' Interp), 4 args → fit-vector evaluation (splines/regress/loess).
+  const interp3 = fns.interp;
+  const interp4 = fns.__quantaInterp4;
+  delete fns.__quantaInterp4;
+  fns.interp = (...args: unknown[]) =>
+    args.length >= 4 ? interp4(...args) : interp3(...args);
+
+  math.import(fns as Record<string, unknown>, { override: true });
 }
 
 export {
