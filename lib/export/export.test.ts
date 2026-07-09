@@ -183,6 +183,75 @@ describe("ExportDocument", () => {
     expect(render({ ...OPTS, inputsSummary: false })).not.toContain("Inputs summary");
   });
 
+  it("excludes a visibleWhen-false area, keeps a true one, prints a broken one", () => {
+    const areaDoc = (visibleWhen: string) =>
+      parseContent({
+        version: 1,
+        rows: [
+          {
+            id: "r1",
+            columns: 1,
+            cells: [
+              {
+                regions: [
+                  { id: "m0", type: "math", source: "show := 0", indent: 0 },
+                  {
+                    id: "ar",
+                    type: "area",
+                    indent: 0,
+                    title: "Conditional case",
+                    visibleWhen,
+                    regions: [{ id: "mi", type: "math", source: "F := 22 kN", indent: 0 }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    const html = (content: WorksheetContent) =>
+      renderToStaticMarkup(
+        createElement(ExportDocument, { title: "T", content, results: evaluateForExport(content), options: OPTS }),
+      );
+    expect(html(areaDoc("show == 1"))).not.toContain("Conditional case");
+    expect(html(areaDoc("show == 0"))).toContain("Conditional case");
+    // Broken condition → visible-by-default, same as the canvas.
+    expect(html(areaDoc("nonsense >"))).toContain("Conditional case");
+  });
+
+  it("prints a lock-hidden area as its title plus a hidden note, not its math", () => {
+    const content = parseContent({
+      version: 1,
+      rows: [
+        {
+          id: "r1",
+          columns: 1,
+          cells: [
+            {
+              regions: [
+                {
+                  id: "ar",
+                  type: "area",
+                  indent: 0,
+                  title: "Proprietary check",
+                  locked: true,
+                  lockHidesContent: true,
+                  regions: [{ id: "mi", type: "math", source: "k := 42", indent: 0 }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const html = renderToStaticMarkup(
+      createElement(ExportDocument, { title: "T", content, results: evaluateForExport(content), options: OPTS }),
+    );
+    expect(html).toContain("Proprietary check");
+    expect(html).toContain("locked and hidden");
+    expect(html).not.toContain("42");
+  });
+
   it("renders a solve block with its solved value computed in Node", () => {
     const content = parseContent({
       version: 1,

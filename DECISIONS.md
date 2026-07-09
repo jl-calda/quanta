@@ -2493,3 +2493,79 @@ actions.
 - **Result unit tokens now match the formula's unit size and face (user report):**
   the pill's unit span was 0.74em sans while the formula's `\mathrm` unit was
   full-size math — both are now the math face at 1em of the shared size.
+
+## Mathcad-parity roadmap, Phase 1 — Area blocks: lock, lock-to-hide, visibleWhen
+
+- **Roadmap.** The owner asked for full Mathcad-feature + blocks-concept
+  incorporation, planned in phases. Approved 8-phase plan (areas → solve blocks →
+  symbolic `→` → programs/script modules → engine parity → editor parity →
+  plots → reuse/exchange) lives in the session plan; each phase is one
+  PR-sized theme. Dropped: OLE, VBScript/JScript (Python covers), the
+  multithreading toggle stub (decorative). Deferred: live Excel component,
+  pdesolve/numol, track changes, sketch↔calc, DOE, embed PDF, multi-doc tabs.
+- **Area lock is SOFT protection (Func §6.8), by design.** `locked`,
+  `lockHidesContent`, `passwordHash` (SHA-256, domain-prefixed, WebCrypto) live
+  in the JSONB content — they stop accidental edits and casual snooping, not an
+  API reader. Upgrade path if ever needed: server-side redaction of locked
+  bodies for non-managers at the query layer. Unlock clears the hash (re-lock
+  sets a fresh password); flags are deleted, not set false (JSONB stays free of
+  dead flags).
+- **One choke-point guard, not per-action checks.** `editorReducer` wraps
+  `reduce` with `enforceAreaLocks`: since `mutate` deep-clones the tree,
+  the guard value-compares every locked area's subtree before/after and rejects
+  the whole action when one changed or vanished (delete/ungroup/cut included).
+  The area's own `indent` is exempt (move/indent reposition without touching
+  protected content); LOCK/UNLOCK/TOGGLE_AREA are the deliberate exceptions,
+  and a `BEGIN_EDIT` inside a locked subtree is rejected before the field opens.
+- **`visibleWhen` hides display, never computation.** A boolean expression over
+  worksheet scope on the area (inspector field); false removes the section from
+  canvas AND print/DOCX, but regions still evaluate (hidden ≠ `disabled`).
+  Failure semantics are visible-by-default: broken/non-boolean/undefined-name
+  conditions keep the area on screen with a quiet warning marker — silently
+  hiding engineering content behind a typo is the one unacceptable outcome.
+  `x = 5` (mathjs assignment) is rejected as a condition with a fixable message.
+- **Editors see a ghost chip, readers see nothing.** A hidden area fully
+  removed would be unreachable (no DOM → no selection → no way to clear the
+  condition). `canEdit` users get a one-line quiet chip ("Title — hidden while
+  cond is false"); viewers and export get true hiding. Visibility evaluates
+  against a stale-inclusive scope (`scopeForVisibility`) so areas don't flash
+  during the recalc beat.
+- **Export inputs-summary leak fixed.** `selectInputs` walked ALL regions, so a
+  lock-hidden `k := 42` still printed in the Inputs summary table; it now skips
+  lock-hidden bodies and visibleWhen-false areas (caught by the new export
+  test, found only because the test asserted the negative).
+- **Ride-along: ribbon Cut/Copy/Paste activated** (reducer already implemented
+  the session clipboard; buttons now dispatch it), and keyboard navigation
+  skips the children of hidden bodies via `navReadingOrder`.
+- **Verified in the running app** (throwaway /dev-verify + puppeteer, deleted):
+  lock dialog → hidden body note → downstream `d := c + 1 kN` still computes →
+  Unlock label flip → wrong password refused in app voice → unlock restores →
+  `show := 0` ghost chip → restore → zero layout shift on select (scroll-immune
+  row-top assertions). 1148 tests green; typecheck/lint/build green.
+
+## Insert tab — feature parity with the app + real kind menus (owner request)
+
+- **Review finding:** the Insert tab lagged the app itself — Area was insertable
+  only from Home; Plot/Control carried a caret but no menu (they inserted a
+  default kind); Heading and Page break had actions but no Insert entry.
+- **`RibbonMenu` primitive** (ribbon/primitives.tsx): a BigBtn-shaped trigger
+  with a real popover menu. Positioned FIXED from the trigger rect — the ribbon
+  strip is a `.scroll-x` clipping context, so an in-flow absolute menu would be
+  cut off at the strip's edge; closes on pick / outside press / Escape / any
+  scroll (fixed coords go stale). Items keep the SmBtn look.
+- **Plot menu** exposes all 8 schema kinds via the existing `insertPlot`;
+  **Control menu** all 8 kinds via new `INSERT_CONTROL` (mirrors INSERT_PLOT)
+  with kind-appropriate seeds: checkbox → boolean false, textbox/button →
+  text, choice controls → two starter options so they render pickable.
+- **Regrouped by what the thing IS** (Mathcad Prime's arrangement): Blocks
+  (Math · Solve · Program · Area · Sweep) · Content (Text · Heading · Table ·
+  Image) · Plots · Controls · Document (Symbol · Page break) · Reference
+  (Include · Link/tag stub). Sweep left "Visuals" — it's a calc block.
+- **Harness gotcha, logged for next time:** running `next build` while the
+  `next dev` server is up wipes `.next` under it — hydration dies with chunk
+  404s and the page silently renders unstyled/inert. Restart dev after any
+  production build; the verify script now also gates on rendered KaTeX +
+  `document.fonts.status === "loaded"` before driving.
+- Verified live: all six groups render, Area/Heading insert, plot menu lists 8
+  kinds and inserts polar, control menu inserts a seeded checkbox, Escape
+  closes without inserting. 1151 tests green.

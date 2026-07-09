@@ -41,6 +41,7 @@ import {
   type TextRegion,
   type WorksheetContent,
 } from "@/lib/worksheet/content";
+import { evaluateVisibleWhen, scopeForVisibility } from "@/lib/worksheet/area-visibility";
 import { themePalette } from "@/lib/worksheet/plot-theme";
 import type { Density } from "@/lib/preferences/cookies";
 import { selectInputs } from "./inputs";
@@ -868,8 +869,21 @@ function RegionBlock({
       return <ProgramBlock region={region} />;
     case "image":
       return <ImageBlock region={region} />;
-    case "area":
-      // Areas are always expanded for print; render a faint title, then children.
+    case "area": {
+      // A false `visibleWhen` removes the whole section from print (Func §6.8 —
+      // its math still calculated; hiding is display-only). A broken condition
+      // keeps it printed, matching the canvas's visible-by-default rule.
+      if (region.visibleWhen?.trim()) {
+        const verdict = evaluateVisibleWhen(
+          region.visibleWhen,
+          scopeForVisibility(results.values()),
+        );
+        if (!verdict.visible) return null;
+      }
+      // A lock-hidden body prints its title with a quiet note — the reader
+      // should know a section exists that this copy doesn't show.
+      const lockHidden = region.locked === true && region.lockHidesContent === true;
+      // Areas are otherwise always expanded for print; faint title, then children.
       return (
         <div style={{ marginLeft: indentMargin(region.indent) }}>
           {region.title && (
@@ -885,11 +899,18 @@ function RegionBlock({
               {region.title}
             </div>
           )}
-          {region.regions.map((child) => (
-            <RegionBlock key={child.id} region={child} results={results} options={options} />
-          ))}
+          {lockHidden ? (
+            <div style={{ font: "italic 9px/1.5 var(--font-sans)", color: FAINT, margin: "0 0 6px" }}>
+              Contents locked and hidden by the author.
+            </div>
+          ) : (
+            region.regions.map((child) => (
+              <RegionBlock key={child.id} region={child} results={results} options={options} />
+            ))
+          )}
         </div>
       );
+    }
     default:
       return null;
   }

@@ -12,6 +12,7 @@ import {
   ContextGroup,
   DropField,
   Group,
+  RibbonMenu,
   RowsColsPicker,
   SmBtn,
   SmStack,
@@ -82,10 +83,10 @@ function HomeTab({ cmd, sel }: TabProps) {
   return (
     <>
       <Group caption="Clipboard">
-        <BigBtn icon="paste" label="Paste" dropdown disabled />
+        <BigBtn icon="paste" label="Paste" onClick={cmd.paste} disabled={!sel.canEdit || !sel.canPaste} />
         <SmStack w={92}>
-          <SmBtn icon="cut" label="Cut" disabled />
-          <SmBtn icon="copy" label="Copy" disabled />
+          <SmBtn icon="cut" label="Cut" onClick={cmd.cutSelected} disabled={!sel.canEdit || !sel.hasSelection} />
+          <SmBtn icon="copy" label="Copy" onClick={cmd.copySelected} disabled={!sel.hasSelection} />
         </SmStack>
       </Group>
       <Group caption="Region">
@@ -140,36 +141,92 @@ function HomeTab({ cmd, sel }: TabProps) {
   );
 }
 
+/*
+ * Insert tab — the full insert surface, grouped by what the thing IS (Mathcad
+ * Prime's arrangement): calculation blocks first, then document content, then
+ * the plot and control pickers (real menus over `insertPlot`/`insertControl` —
+ * every kind the schema supports), then document-level inserts. Sketch and
+ * Link/tag stay disabled stubs until their phases land.
+ */
 function InsertTab({ cmd, sel }: TabProps) {
   const d = !sel.canEdit;
   return (
     <>
-      <Group caption="Regions">
+      <Group caption="Blocks">
         <BigBtn glyph={<Big s={20}>=</Big>} label="Math" onClick={() => cmd.insertRegion("math")} disabled={d} />
-        <SmStack w={92}>
-          <SmBtn icon="text" label="Text" onClick={() => cmd.insertRegion("text")} disabled={d} />
-          <SmBtn icon="table" label="Table" onClick={() => cmd.insertRegion("table")} disabled={d} />
-        </SmStack>
         <SmStack w={104}>
           <SmBtn icon="solve" label="Solve block" onClick={() => cmd.insertRegion("solve")} disabled={d} />
           <SmBtn icon="func" label="Program" onClick={() => cmd.insertRegion("program")} disabled={d} />
         </SmStack>
-      </Group>
-      <Group caption="Visuals">
-        <BigBtn icon="plot" label="Plot" dropdown onClick={() => cmd.insertRegion("plot")} disabled={d} />
-        <SmStack w={104}>
-          <SmBtn icon="image" label="Image" onClick={() => cmd.insertRegion("image")} disabled={d} />
+        <SmStack w={92}>
+          <SmBtn icon="area" label="Area" onClick={() => cmd.insertRegion("area")} disabled={d} />
           <SmBtn icon="chart" label="Sweep" onClick={() => cmd.insertRegion("sweep")} disabled={d} />
+        </SmStack>
+      </Group>
+      <Group caption="Content">
+        <SmStack w={96}>
+          <SmBtn icon="text" label="Text" onClick={() => cmd.insertRegion("text")} disabled={d} />
+          <SmBtn icon="header" label="Heading" onClick={cmd.insertHeading} disabled={d} />
+        </SmStack>
+        <SmStack w={92}>
+          <SmBtn icon="table" label="Table" onClick={() => cmd.insertRegion("table")} disabled={d} />
+          <SmBtn icon="image" label="Image" onClick={() => cmd.insertRegion("image")} disabled={d} />
+        </SmStack>
+      </Group>
+      <Group caption="Plots">
+        <RibbonMenu
+          icon="plot"
+          label="Plot"
+          disabled={d}
+          items={[
+            { key: "xy", label: "XY plot", icon: "plot", onPick: () => cmd.insertPlot("xy") },
+            { key: "polar", label: "Polar", icon: "polar", onPick: () => cmd.insertPlot("polar") },
+            { key: "contour", label: "Contour", icon: "contour", onPick: () => cmd.insertPlot("contour") },
+            { key: "surface", label: "3D surface", icon: "plot3d", onPick: () => cmd.insertPlot("surface") },
+            { key: "histogram", label: "Histogram", icon: "histogram", onPick: () => cmd.insertPlot("histogram") },
+            { key: "boxplot", label: "Box plot", icon: "boxplot", onPick: () => cmd.insertPlot("boxplot") },
+            { key: "parametric", label: "Parametric", icon: "parametric", onPick: () => cmd.insertPlot("parametric") },
+            { key: "vector", label: "Vector field", icon: "vectorField", onPick: () => cmd.insertPlot("vector") },
+          ]}
+        />
+        <SmStack w={84}>
           <SmBtn icon="sketch" label="Sketch" disabled />
         </SmStack>
       </Group>
       <Group caption="Controls">
-        <BigBtn icon="control" label="Control" dropdown onClick={() => cmd.insertRegion("control")} disabled={d} />
+        <RibbonMenu
+          icon="control"
+          label="Control"
+          disabled={d}
+          items={[
+            { key: "slider", label: "Slider", onPick: () => cmd.insertControl("slider") },
+            { key: "dropdown", label: "Dropdown", onPick: () => cmd.insertControl("dropdown") },
+            { key: "combo", label: "Combo box", onPick: () => cmd.insertControl("combo") },
+            { key: "radio", label: "Radio buttons", onPick: () => cmd.insertControl("radio") },
+            { key: "checkbox", label: "Checkbox", onPick: () => cmd.insertControl("checkbox") },
+            { key: "button", label: "Button", onPick: () => cmd.insertControl("button") },
+            { key: "textbox", label: "Text box", onPick: () => cmd.insertControl("textbox") },
+            { key: "listbox", label: "List box", onPick: () => cmd.insertControl("listbox") },
+          ]}
+        />
+      </Group>
+      <Group caption="Document">
+        <SmStack w={104}>
+          <SmBtn glyph={<Big s={15}>Σ</Big>} label="Symbol" onClick={() => cmd.openDialog("insertSymbol")} />
+          <SmBtn
+            icon="pagesetup"
+            label="Page break"
+            tip="Page break before the selected row"
+            toggle
+            on={sel.hasPageBreak}
+            onClick={cmd.togglePageBreak}
+            disabled={!sel.canPageBreak}
+          />
+        </SmStack>
       </Group>
       <Group caption="Reference">
         <SmStack w={150}>
           <SmBtn icon="include" label="Include worksheet" onClick={() => cmd.insertRegion("include")} disabled={d} />
-          <SmBtn glyph={<Big s={15}>Σ</Big>} label="Symbol" onClick={() => cmd.openDialog("insertSymbol")} />
           <SmBtn icon="link" label="Link / tag" disabled />
         </SmStack>
       </Group>
@@ -503,7 +560,12 @@ function ReviewTab({ cmd, sel }: TabProps) {
         <BigBtn icon="spell" label="Spell check" disabled />
       </Group>
       <Group caption="Protect">
-        <BigBtn icon="protect" label="Lock area" dropdown disabled />
+        <BigBtn
+          icon="protect"
+          label={sel.areaLocked ? "Unlock area" : "Lock area"}
+          onClick={cmd.lockArea}
+          disabled={!sel.canEdit || !sel.areaId}
+        />
       </Group>
     </>
   );

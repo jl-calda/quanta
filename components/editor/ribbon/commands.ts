@@ -1,7 +1,7 @@
 "use client";
 
-import { findRegion, findRowOf } from "@/lib/worksheet/flatten";
-import type { MathRegion, PlotKind, PlotRegion, RegionType } from "@/lib/worksheet/content";
+import { findAreaOf, findRegion, findRowOf } from "@/lib/worksheet/flatten";
+import type { ControlKind, MathRegion, PlotKind, PlotRegion, RegionType } from "@/lib/worksheet/content";
 import { useEditor } from "../state/editor-provider";
 import type { CalcMode, EditorDialogKind, UnitsSystem } from "../state/editor-reducer"
 import { insertTarget } from "../state/editor-reducer";
@@ -48,6 +48,12 @@ export interface RibbonSelection {
   lineSpacing: number;
   /** The comments drawer is the active right panel. */
   commentsOpen: boolean;
+  /** The area the selection targets (itself or nearest enclosing), for Lock area. */
+  areaId: string | null;
+  /** That target area is currently locked (the button reads Unlock). */
+  areaLocked: boolean;
+  /** Something is on the session clipboard, so Paste applies. */
+  canPaste: boolean;
   canEdit: boolean;
   canComment: boolean;
 }
@@ -68,6 +74,10 @@ export interface RibbonCommands {
   setLineSpacing: (x: number) => void;
   /** Insert a plot of a specific kind (Polar / Contour / 3D ribbon buttons). */
   insertPlot: (kind: PlotKind) => void;
+  /** Insert an input control of a specific kind (Insert-tab control menu). */
+  insertControl: (kind: ControlKind) => void;
+  /** Insert a heading text region (outline "+ heading" twin on the Insert tab). */
+  insertHeading: () => void;
   /** Add a trace to the selected plot (contextual Plot tab). */
   addPlotTrace: () => void;
   /** Toggle the selected plot's legend (contextual Plot tab). */
@@ -95,6 +105,12 @@ export interface RibbonCommands {
   openComments: () => void;
   toggleComments: () => void;
   newComment: () => void;
+  /** Session-clipboard region ops (Home tab; the keyboard handler mirrors ⌘C/X/V). */
+  copySelected: () => void;
+  cutSelected: () => void;
+  paste: () => void;
+  /** Open the Lock/Unlock dialog for the selection's target area (Review tab). */
+  lockArea: () => void;
   setTab: (tab: string) => void;
 }
 
@@ -117,6 +133,7 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
     selected?.type === "plot" ? selected : undefined;
   const editing = state.editingId ? findRegion(state.content, state.editingId) : undefined;
   const row = state.selectedId ? findRowOf(state.content, state.selectedId) : null;
+  const targetArea = state.selectedId ? findAreaOf(state.content, state.selectedId) : null;
   const isTopLevel =
     !!row && row.cells.some((c) => c.regions.some((r) => r.id === state.selectedId));
   // A break sits before a row; the first row can't carry one (nothing precedes page 1).
@@ -141,6 +158,9 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
     mathSize: layoutSettings.mathSize,
     lineSpacing: layoutSettings.lineSpacing,
     commentsOpen: state.ui.rightPanel === "comments",
+    areaId: targetArea?.id ?? null,
+    areaLocked: targetArea?.locked === true,
+    canPaste: !!state.clipboard && state.clipboard.length > 0,
     canEdit,
     canComment,
   };
@@ -153,6 +173,16 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
   const insertPlot = (kind: PlotKind) => {
     if (!canEdit) return;
     dispatch({ type: "INSERT_PLOT", kind, ...insertTarget(state) });
+  };
+
+  const insertControl = (kind: ControlKind) => {
+    if (!canEdit) return;
+    dispatch({ type: "INSERT_CONTROL", kind, ...insertTarget(state) });
+  };
+
+  const insertHeading = () => {
+    if (!canEdit) return;
+    dispatch({ type: "INSERT_HEADING", ...insertTarget(state) });
   };
 
   const addPlotTrace = () => {
@@ -265,6 +295,8 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
   const cmd: RibbonCommands = {
     insertRegion,
     insertPlot,
+    insertControl,
+    insertHeading,
     addPlotTrace,
     togglePlotLegend,
     insertOp,
@@ -291,6 +323,18 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
     toggleComments: () => dispatch({ type: "TOGGLE_RIGHT_PANEL", panel: "comments" }),
     newComment: () => {
       if (canComment) openComments();
+    },
+    copySelected: () => dispatch({ type: "COPY_SELECTED" }),
+    cutSelected: () => {
+      if (canEdit) dispatch({ type: "CUT_SELECTED" });
+    },
+    paste: () => {
+      if (canEdit) dispatch({ type: "PASTE" });
+    },
+    lockArea: () => {
+      if (canEdit && targetArea) {
+        dispatch({ type: "OPEN_DIALOG", dialog: { kind: "lockArea", regionId: targetArea.id } });
+      }
     },
     setTab: (tab: string) => dispatch({ type: "SET_RIBBON_TAB", tab }),
   };

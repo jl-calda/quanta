@@ -53,7 +53,9 @@ import {
   type WorksheetContent,
 } from "@/lib/worksheet/content";
 import { colToLetter } from "@/lib/calc";
-import { findRegion, readingOrderIds, visibleReadingOrderIds } from "@/lib/worksheet/flatten";
+import { findRegion, readingOrderIds, visibleReadingOrderIds, walkRegions } from "@/lib/worksheet/flatten";
+import { lockedAncestorId, lockedAreas } from "@/lib/worksheet/area-lock";
+import { evaluateVisibleWhen, scopeForVisibility } from "@/lib/worksheet/area-visibility";
 import { buildChartFromRange, type CellRect } from "@/lib/worksheet/chart-from-range";
 
 export type CalcMode = "auto" | "manual";
@@ -77,7 +79,8 @@ export type EditorDialogKind =
   | "shortcuts"
   | "commandPalette"
   | "worksheetSettings"
-  | "tableImport";
+  | "tableImport"
+  | "lockArea";
 
 /** The open dialog + its optional target region (result/conditional format). */
 export interface EditorDialog {
@@ -298,6 +301,7 @@ export type EditorAction =
     }
   | { type: "INSERT_HEADING"; anchorId: string | null; where: "above" | "below" }
   | { type: "INSERT_PLOT"; kind: PlotKind; anchorId: string | null; where: "above" | "below" }
+  | { type: "INSERT_CONTROL"; kind: ControlKind; anchorId: string | null; where: "above" | "below" }
   | { type: "DELETE_REGION"; id: string }
   | { type: "DELETE_SELECTED" }
   | { type: "DUPLICATE_REGION"; id: string }
@@ -317,6 +321,9 @@ export type EditorAction =
   | { type: "TOGGLE_ROW_BREAK"; rowId: string }
   | { type: "TOGGLE_SPAN"; id: string }
   | { type: "TOGGLE_AREA"; id: string }
+  | { type: "LOCK_AREA"; id: string; passwordHash?: string; hideContents?: boolean }
+  | { type: "UNLOCK_AREA"; id: string }
+  | { type: "SET_AREA_VISIBLE_WHEN"; id: string; expr: string }
   | { type: "SET_RESULTS"; sheet: SheetResult }
   | { type: "MARK_STALE" }
   | { type: "SET_CALC_MODE"; mode: CalcMode }
@@ -408,6 +415,30 @@ function clampSplit(split: number[]): number[] {
 /** The selection patch for a single primary id (or a cleared selection). */
 function selectOne(id: string | null): Pick<EditorState, "selectedId" | "selectedIds"> {
   return { selectedId: id, selectedIds: id ? [id] : [] };
+}
+
+/**
+ * The reading order keyboard navigation steps through: the visible order minus
+ * the CHILDREN of areas whose body doesn't render — lock-hidden ones and those
+ * hidden by a false `visibleWhen`. (The area itself stays navigable: its header
+ * / ghost chip has a DOM node.) Collapsed-area children are already excluded by
+ * `visibleReadingOrderIds`.
+ */
+function navReadingOrder(state: EditorState): string[] {
+  const order = visibleReadingOrderIds(state.content);
+  let hidden: Set<string> | null = null;
+  for (const region of walkRegions(state.content)) {
+    if (region.type !== "area") continue;
+    const lockHidden = region.locked === true && region.lockHidesContent === true;
+    const condHidden =
+      !!region.visibleWhen?.trim() &&
+      !evaluateVisibleWhen(region.visibleWhen, scopeForVisibility(state.results.values())).visible;
+    if (lockHidden || condHidden) {
+      hidden ??= new Set();
+      for (const id of descendantIds(region)) hidden.add(id);
+    }
+  }
+  return hidden ? order.filter((id) => !hidden.has(id)) : order;
 }
 
 /**
@@ -569,11 +600,52 @@ function touched(
   return { ...state, content, saveState: "unsaved", ...extra };
 }
 
+/*
+ * Lock guard — locked areas are enforced HERE, at one choke point, instead of
+ * inside each of the dozens of mutating actions. `mutate` deep-clones the tree,
+ * so identity can't tell "untouched" from "unchanged"; the guard instead
+ * value-compares every locked area's subtree before/after and rejects the whole
+ * action when one changed or disappeared. The area's own `indent` is exempt
+ * (indent/move reposition the block without touching protected content —
+ * Mathcad also lets a locked area sit anywhere). Lock/unlock themselves and the
+ * collapse toggle are the deliberate exceptions.
+ */
+const LOCK_EXEMPT_ACTIONS = new Set<EditorAction["type"]>([
+  "LOCK_AREA",
+  "UNLOCK_AREA",
+  "TOGGLE_AREA",
+]);
+
+function enforceAreaLocks(
+  prev: EditorState,
+  next: EditorState,
+  action: EditorAction,
+): EditorState {
+  if (next === prev) return next;
+  // Never open an edit field inside a locked subtree — blocking the commit
+  // alone would still let the field open and then swallow the keystrokes.
+  if (
+    next.editingId &&
+    next.editingId !== prev.editingId &&
+    lockedAncestorId(next.content, next.editingId)
+  ) {
+    return prev;
+  }
+  if (next.content === prev.content || LOCK_EXEMPT_ACTIONS.has(action.type)) return next;
+  for (const area of lockedAreas(prev.content)) {
+    const after = findRegion(next.content, area.id);
+    if (!after) return prev;
+    const strip = (r: Region): unknown => ({ ...r, indent: 0 });
+    if (JSON.stringify(strip(after)) !== JSON.stringify(strip(area))) return prev;
+  }
+  return next;
+}
+
 export function editorReducer(
   state: EditorState,
   action: EditorAction,
 ): EditorState {
-  const next = reduce(state, action);
+  const next = enforceAreaLocks(state, reduce(state, action), action);
   if (next === state || action.type === "SET_INSERTION_POINT") return next;
   // The crosshair is one-shot and positional: ANY change to content, selection,
   // or editing invalidates it (the insert that consumed it included). Cleared
@@ -702,7 +774,7 @@ function reduce(
       // Move the primary one step in visible reading order (skipping the hidden
       // children of a collapsed area). With no/lost primary, enter the list from
       // the matching end. Indices clamp at the ends (no wrap).
-      const order = visibleReadingOrderIds(state.content);
+      const order = navReadingOrder(state);
       if (order.length === 0) return state;
       const cur = state.selectedId ? order.indexOf(state.selectedId) : -1;
       const target =
@@ -714,7 +786,7 @@ function reduce(
       return navSelect(state, order, target, action.extend ?? false);
     }
     case "SELECT_EDGE": {
-      const order = visibleReadingOrderIds(state.content);
+      const order = navReadingOrder(state);
       if (order.length === 0) return state;
       const target = action.edge === "first" ? 0 : order.length - 1;
       return navSelect(state, order, target, action.extend ?? false);
@@ -1122,6 +1194,46 @@ function reduce(
         editingId: null,
       });
     }
+    case "INSERT_CONTROL": {
+      // Like INSERT_PLOT: the ribbon's control-kind menu is a single dispatch.
+      // Kind-appropriate seeds so the region renders sensibly before the
+      // inspector configures it (a checkbox is boolean, a choice control needs
+      // options to show); binding stays empty and out of engine scope.
+      const region = newRegion("control");
+      const content = mutate(state.content, (next) => {
+        if (region.type === "control") {
+          region.kind = action.kind;
+          if (action.kind === "checkbox") {
+            region.valueType = "boolean";
+            region.value = false;
+          } else if (action.kind === "textbox" || action.kind === "button") {
+            region.valueType = "text";
+            region.value = "";
+          } else if (action.kind !== "slider") {
+            // dropdown / combo / radio / listbox — choice controls.
+            region.valueType = "text";
+            region.value = "";
+            region.options = [{ value: "Option 1" }, { value: "Option 2" }];
+          }
+        }
+        if (!action.anchorId) {
+          next.rows.push(singleColumnRow([region]));
+          return;
+        }
+        const loc = locate(next, action.anchorId);
+        if (!loc) {
+          next.rows.push(singleColumnRow([region]));
+          return;
+        }
+        const at = loc.index + (action.where === "below" ? 1 : 0);
+        loc.container.splice(at, 0, region);
+      });
+      return touched(state, content, {
+        selectedId: region.id,
+        selectedIds: [region.id],
+        editingId: null,
+      });
+    }
     case "CHART_TABLE_RANGE": {
       // Bridge a selected table range to a bound plot: add a named range per column
       // to the source table (each exported to scope as a vector) and insert a
@@ -1444,6 +1556,62 @@ function reduce(
       const content = mutate(state.content, (next) => {
         const region = findRegion(next, action.id);
         if (region && region.type === "area") region.collapsed = !region.collapsed;
+      });
+      return touched(state, content);
+    }
+    /*
+     * Lock / unlock an area (Mathcad "Protect", soft — see area-lock.ts). These
+     * two are the only actions allowed to write inside a locked subtree (the
+     * lock guard in `editorReducer` exempts them); unlocking clears the hash so
+     * re-locking always sets a fresh password. Locking also drops any selection
+     * or editing that sits inside the newly frozen subtree.
+     */
+    case "LOCK_AREA": {
+      const target = findRegion(state.content, action.id);
+      if (!target || target.type !== "area" || target.locked) return state;
+      const content = mutate(state.content, (next) => {
+        const region = findRegion(next, action.id);
+        if (region && region.type === "area") {
+          region.locked = true;
+          // Absent, not false — the JSONB stays free of dead flags.
+          if (action.hideContents === true) region.lockHidesContent = true;
+          else delete region.lockHidesContent;
+          if (action.passwordHash) region.passwordHash = action.passwordHash;
+          else delete region.passwordHash;
+        }
+      });
+      const inside = new Set([action.id, ...descendantIds(target)]);
+      const selectedIds = state.selectedIds.filter((id) => !inside.has(id) || id === action.id);
+      return touched(state, content, {
+        selectedIds,
+        selectedId:
+          state.selectedId && inside.has(state.selectedId) && state.selectedId !== action.id
+            ? action.id
+            : state.selectedId,
+        editingId: state.editingId && inside.has(state.editingId) ? null : state.editingId,
+      });
+    }
+    case "UNLOCK_AREA": {
+      const target = findRegion(state.content, action.id);
+      if (!target || target.type !== "area" || !target.locked) return state;
+      const content = mutate(state.content, (next) => {
+        const region = findRegion(next, action.id);
+        if (region && region.type === "area") {
+          delete region.locked;
+          delete region.lockHidesContent;
+          delete region.passwordHash;
+        }
+      });
+      return touched(state, content);
+    }
+    case "SET_AREA_VISIBLE_WHEN": {
+      const content = mutate(state.content, (next) => {
+        const region = findRegion(next, action.id);
+        if (region && region.type === "area") {
+          const expr = action.expr.trim();
+          if (expr) region.visibleWhen = expr;
+          else delete region.visibleWhen;
+        }
       });
       return touched(state, content);
     }

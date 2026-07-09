@@ -13,6 +13,7 @@ import { ShortcutsDialog } from "./shortcuts-dialog";
 import { CommandPalette } from "./command-palette";
 import { WorksheetSettingsDialog } from "./worksheet-settings-dialog";
 import { TableImportDialog } from "./table-import-dialog";
+import { LockAreaDialog } from "./lock-area-dialog";
 
 /**
  * DialogHost — the single mount point for every centrally-hosted editor dialog.
@@ -50,6 +51,8 @@ export function DialogHost() {
       return <WorksheetSettingsDialog onClose={close} />;
     case "tableImport":
       return <TableImportDialog regionId={dialog.regionId ?? null} onClose={close} />;
+    case "lockArea":
+      return <LockAreaDialog regionId={dialog.regionId ?? null} onClose={close} />;
     default:
       return null;
   }

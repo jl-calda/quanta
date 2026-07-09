@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch } from "react";
 import type { AreaRegion, Region } from "@/lib/worksheet/content";
+import {
+  evaluateVisibleWhen,
+  scopeForVisibility,
+  type AreaVisibility,
+} from "@/lib/worksheet/area-visibility";
 import { useEditor } from "../state/editor-provider";
 import type { EditorAction } from "../state/editor-reducer";
 import { Icon, type IconName } from "../icons";
@@ -27,8 +32,23 @@ import type { RegionRenderProps } from "./types";
  * Recursion lives here (an area renders its children through RegionItem), so the
  * type-specific views stay presentational and import-cycle-free.
  */
+/**
+ * The area's `visibleWhen` verdict, or null when it has no condition. Evaluated
+ * against the current results (stale values included, so nothing flashes during
+ * a recalc); a broken condition keeps the area visible and carries the message.
+ */
+function useAreaVisibility(region: Region): AreaVisibility | null {
+  const { state } = useEditor();
+  const expr = region.type === "area" ? region.visibleWhen?.trim() : undefined;
+  return useMemo(() => {
+    if (!expr) return null;
+    return evaluateVisibleWhen(expr, scopeForVisibility(state.results.values()));
+  }, [expr, state.results]);
+}
+
 export function RegionItem({ region }: { region: Region }) {
   const { state, dispatch, canEdit } = useEditor();
+  const visibility = useAreaVisibility(region);
   const inSelection = state.selectedIds.includes(region.id);
   const isPrimary = state.selectedId === region.id;
   const multiActive = state.selectedIds.length > 1;
@@ -109,6 +129,49 @@ export function RegionItem({ region }: { region: Region }) {
     (inSelection ? " is-selected" : "") +
     (editing ? " is-editing" : "") +
     (isError ? " is-error" : "");
+
+  // A `visibleWhen` that settles false removes the area for viewers and print
+  // entirely — its regions still compute. An EDITOR instead gets a one-line
+  // ghost chip: fully hiding it would orphan the area (no DOM → no selection →
+  // no way back to the inspector to change the condition).
+  const hiddenByCondition = visibility ? !visibility.visible : false;
+  if (hiddenByCondition && !canEdit) return null;
+  if (hiddenByCondition && region.type === "area") {
+    return (
+      <div
+        ref={wrapRef}
+        id={regionDomId(region.id)}
+        className={className}
+        tabIndex={isPrimary ? 0 : -1}
+        aria-selected={inSelection}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!applyModifierSelect(e, region.id, dispatch, multiActive)) {
+            dispatch({ type: "SELECT", id: region.id });
+          }
+        }}
+        style={{
+          position: "relative",
+          marginLeft: `calc(${region.indent} * var(--ws-indent))`,
+          padding: "var(--ws-region-pad-y) var(--ws-region-pad-x)",
+        }}
+      >
+        <span
+          title={`Hidden by its condition: ${region.visibleWhen ?? ""}. Readers and print don't see this line.`}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            font: "italic 12px/1.6 var(--font-sans)",
+            color: "var(--text-muted)",
+          }}
+        >
+          <Icon name="eye" size={13} />
+          {region.title} — hidden while {region.visibleWhen} is false
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -217,6 +280,9 @@ function RegionBody(props: RegionRenderProps) {
 
 function AreaFrame({ region, canEdit, dispatch }: RegionRenderProps<AreaRegion>) {
   const count = region.regions.length;
+  const locked = region.locked === true;
+  const hidden = locked && region.lockHidesContent === true;
+  const visibility = useAreaVisibility(region);
 
   return (
     <div
@@ -245,7 +311,25 @@ function AreaFrame({ region, canEdit, dispatch }: RegionRenderProps<AreaRegion>)
         <span style={{ color: "var(--text-muted)", display: "inline-flex" }}>
           <Icon name={region.collapsed ? "chevR" : "chevD"} size={16} />
         </span>
-        <AreaTitle region={region} canEdit={canEdit} dispatch={dispatch} />
+        <AreaTitle region={region} canEdit={canEdit && !locked} dispatch={dispatch} />
+        {locked && (
+          <span
+            title={hidden ? "Locked — contents hidden until unlocked" : "Locked — contents can't be edited"}
+            aria-label="Area is locked"
+            style={{ color: "var(--text-muted)", display: "inline-flex" }}
+          >
+            <Icon name="lock" size={13} />
+          </span>
+        )}
+        {visibility?.error && (
+          <span
+            title={visibility.error}
+            aria-label="Visibility condition problem"
+            style={{ color: "var(--status-warning)", display: "inline-flex" }}
+          >
+            <Icon name="alertTri" size={13} />
+          </span>
+        )}
         <span
           style={{
             font: "11px/1 var(--font-sans)",
@@ -258,7 +342,7 @@ function AreaFrame({ region, canEdit, dispatch }: RegionRenderProps<AreaRegion>)
         >
           {count} {count === 1 ? "region" : "regions"}
         </span>
-        {canEdit && (
+        {canEdit && !locked && (
           <button
             title="Ungroup area"
             aria-label="Ungroup area"
@@ -286,12 +370,29 @@ function AreaFrame({ region, canEdit, dispatch }: RegionRenderProps<AreaRegion>)
           </button>
         )}
       </div>
-      {!region.collapsed && (
+      {/* A lock-hidden body renders a single quiet line in place of its regions —
+          they still compute; this is a display veil, not `disabled`. */}
+      {!region.collapsed && hidden && (
+        <div
+          style={{
+            padding: "var(--ws-area-body-y) 12px",
+            font: "italic 12px/1.6 var(--font-sans)",
+            color: "var(--text-muted)",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          <Icon name="lock" size={12} />
+          Contents hidden while locked
+        </div>
+      )}
+      {!region.collapsed && !hidden && (
         <div style={{ padding: "var(--ws-area-body-y) 12px", display: "flex", flexDirection: "column", gap: 2 }}>
           {region.regions.map((child) => (
             <RegionItem key={child.id} region={child} />
           ))}
-          {count === 0 && canEdit && (
+          {count === 0 && canEdit && !locked && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
