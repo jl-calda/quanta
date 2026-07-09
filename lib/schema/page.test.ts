@@ -47,4 +47,12 @@ describe("layoutSettingsSchema", () => {
     expect(parseLayoutSettings({ unitSystem: "uscs" }).unitSystem).toBe("uscs");
     expect(layoutSettingsSchema.safeParse({ unitSystem: "nope" }).success).toBe(false);
   });
+
+  it("carries math size and line spacing with sane bounds", () => {
+    expect(parseLayoutSettings({}).mathSize).toBe(19);
+    expect(parseLayoutSettings({}).lineSpacing).toBe(1);
+    expect(parseLayoutSettings({ mathSize: 24, lineSpacing: 1.5 })).toMatchObject({ mathSize: 24, lineSpacing: 1.5 });
+    expect(layoutSettingsSchema.safeParse({ mathSize: 40 }).success).toBe(false);
+    expect(layoutSettingsSchema.safeParse({ lineSpacing: 3 }).success).toBe(false);
+  });
 });

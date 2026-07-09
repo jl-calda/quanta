@@ -19,6 +19,7 @@ import {
   Tile,
 } from "./primitives";
 import type { RibbonCommands, RibbonSelection } from "./commands";
+import { LINE_SPACINGS } from "./commands";
 
 export interface TabProps {
   cmd: RibbonCommands;
@@ -113,6 +114,24 @@ function HomeTab({ cmd, sel }: TabProps) {
       </Group>
       <Group caption="Text styles">
         <DropField label="Body" w={130} onClick={() => cmd.openDialog("textStyles")} />
+      </Group>
+      <Group caption="Worksheet type">
+        <SmStack w={168}>
+          <Stepper
+            label="Math size"
+            value={sel.mathSize}
+            onDec={() => cmd.setMathSize(sel.mathSize - 1)}
+            onInc={() => cmd.setMathSize(sel.mathSize + 1)}
+            disabled={!sel.canEdit}
+          />
+          <Stepper
+            label="Line spacing"
+            value={sel.lineSpacing}
+            onDec={() => cmd.setLineSpacing(LINE_SPACINGS[Math.max(0, LINE_SPACINGS.indexOf(sel.lineSpacing) - 1)] ?? sel.lineSpacing)}
+            onInc={() => cmd.setLineSpacing(LINE_SPACINGS[Math.min(LINE_SPACINGS.length - 1, LINE_SPACINGS.indexOf(sel.lineSpacing) + 1)] ?? sel.lineSpacing)}
+            disabled={!sel.canEdit}
+          />
+        </SmStack>
       </Group>
       <Group caption="Editing">
         <BigBtn icon="find" label="Find" onClick={() => cmd.openDialog("findReplace")} />

@@ -38,7 +38,7 @@ const ROW_GAP = 2;
  * split ratio, span, indent, delete, and multi-select group ops.
  */
 export function Canvas({ worksheetTitle }: { worksheetTitle: string }) {
-  const { state, dispatch, canEdit, pageSettings } = useEditor();
+  const { state, dispatch, canEdit, pageSettings, layoutSettings } = useEditor();
   const { content, zoom } = state;
 
   const liveIds = new Set(state.selectedIds);
@@ -50,7 +50,19 @@ export function Canvas({ worksheetTitle }: { worksheetTitle: string }) {
     <div
       className="ed-field scroll-y"
       onClick={() => dispatch({ type: "SELECT", id: null })}
-      style={{ flex: 1, height: "100%", overflowX: "auto", padding: "24px 0 48px" }}
+      style={
+        {
+          flex: 1,
+          height: "100%",
+          overflowX: "auto",
+          padding: "24px 0 48px",
+          // Worksheet typography (layout_settings): one math size shared by
+          // formulas, results, and the edit field; a line-spacing multiplier
+          // the density spacing vars scale by.
+          "--ws-math-size": `${layoutSettings.mathSize}px`,
+          "--ws-line-spacing": layoutSettings.lineSpacing,
+        } as React.CSSProperties
+      }
     >
       {multi && <GroupBar count={state.selectedIds.length} dispatch={dispatch} />}
       <div style={{ transform: `scale(${zoom})`, transformOrigin: "top center", transition: "transform var(--dur-base) var(--ease-out)" }}>
