@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluate } from "../evaluate";
+import { math } from "../math";
+import { libraryFunctionNames } from "../functions";
 import {
   ALL,
   TREE,
@@ -45,6 +47,48 @@ describe("catalog integrity", () => {
       for (const sub of subs) {
         expect(categoryCount(sub.id), `category "${sub.id}"`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  /**
+   * "No vaporware": every function the catalog names resolves to a real
+   * callable on the shared engine — except the explicit allowlist of
+   * region-level constructs and program STATEMENTS (not callables).
+   */
+  it("documents only callables (or allowlisted region constructs)", () => {
+    const constructs = new Set([
+      "minimize", // solve-block algorithm
+      "Odesolve", // solve-block algorithm (worker-backed)
+      "if", // the region-level conditional is the operator, not a function
+      "break",
+      "continue",
+      "try / on error",
+      "Re", // engineering formula snippet, not a function
+      "summation", // registered — listed for clarity with its display name
+      "range (..)", // the a..b range operator entry
+    ]);
+    const ns = math as unknown as Record<string, unknown>;
+    for (const it of ALL) {
+      if (it.kind !== "function") continue;
+      for (const token of it.name.split("/").map((s) => s.trim())) {
+        if (constructs.has(token) || constructs.has(it.name)) continue;
+        expect(typeof ns[token], `catalog "${it.id}" names "${token}"`).toBe("function");
+      }
+    }
+  });
+
+  /**
+   * "No dark matter": every name the library registers has a catalog entry
+   * (matched against the slash-separated display names).
+   */
+  it("catalogs every registered library function", () => {
+    const documented = new Set<string>();
+    for (const it of ALL) {
+      if (it.kind !== "function") continue;
+      for (const token of it.name.split("/").map((s) => s.trim())) documented.add(token);
+    }
+    for (const name of libraryFunctionNames(math)) {
+      expect(documented.has(name), `registered "${name}" has a catalog entry`).toBe(true);
     }
   });
 });

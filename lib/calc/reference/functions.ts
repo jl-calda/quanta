@@ -19,7 +19,7 @@ export const FUNCTIONS: FunctionRef[] = [
   F({
     id: "interp",
     cat: "lookup",
-    name: "interp",
+    name: "interp / Interp",
     sig: "interp(vx, vy, x) · interp(s, vx, vy, x)",
     tag: "Lookup & data",
     desc: "Linear interpolation of x against paired data vectors; the 4-argument form evaluates a fit vector from cspline/regress/loess.",
@@ -253,8 +253,8 @@ export const FUNCTIONS: FunctionRef[] = [
   F({ id: "cvar", cat: "stats", name: "cvar", sig: "cvar(A, B)", tag: "Statistics", desc: "Population covariance of two paired data vectors.", params: [["A", "vector", "First data set."], ["B", "vector", "Second data set, same length."]], units: "Carries unit(A) · unit(B).", related: ["var-pop", "corr"], insert: "cvar(A, B)" }),
   F({ id: "skew", cat: "stats", name: "skew", sig: "skew(A)", tag: "Statistics", desc: "Sample skewness — the asymmetry of the data's distribution.", params: [["A", "vector", "At least three values."]], units: "Dimensionless.", related: ["kurt", "stdev-pop"], insert: "skew(A)" }),
   F({ id: "kurt", cat: "stats", name: "kurt", sig: "kurt(A)", tag: "Statistics", desc: "Sample excess kurtosis — the weight of the distribution's tails.", params: [["A", "vector", "At least four values."]], units: "Dimensionless.", related: ["skew", "stdev-pop"], insert: "kurt(A)" }),
-  F({ id: "gmean", cat: "stats", name: "gmean", sig: "gmean(A)", tag: "Statistics", desc: "Geometric mean of positive data (Mathcad name for GEOMEAN).", params: [["A", "vector", "Positive values."]], units: "Keeps the unit of the data.", related: ["hmean", "mean"], insert: "gmean(A)" }),
-  F({ id: "hmean", cat: "stats", name: "hmean", sig: "hmean(A)", tag: "Statistics", desc: "Harmonic mean of positive data (Mathcad name for HARMEAN).", params: [["A", "vector", "Positive values."]], units: "Keeps the unit of the data.", related: ["gmean", "mean"], insert: "hmean(A)" }),
+  F({ id: "gmean", cat: "stats", name: "gmean / GEOMEAN", sig: "gmean(A)", tag: "Statistics", desc: "Geometric mean of positive data (Mathcad name for GEOMEAN).", params: [["A", "vector", "Positive values."]], units: "Keeps the unit of the data.", related: ["hmean", "mean"], insert: "gmean(A)" }),
+  F({ id: "hmean", cat: "stats", name: "hmean / HARMEAN", sig: "hmean(A)", tag: "Statistics", desc: "Harmonic mean of positive data (Mathcad name for HARMEAN).", params: [["A", "vector", "Positive values."]], units: "Keeps the unit of the data.", related: ["gmean", "mean"], insert: "hmean(A)" }),
   F({ id: "hist", cat: "stats", name: "hist", sig: "hist(intervals, data)", tag: "Statistics", desc: "Counts data points falling in each interval between the given bin edges.", params: [["intervals", "vector", "Ascending bin edges."], ["data", "vector", "Values to bin."]], units: "Counts are dimensionless; edges and data compare dimensionally.", related: ["histogram", "median"], insert: "hist(intervals, data)", example: { caption: "Two bins over [0, 1, 2]:", regions: ["counts := hist([0, 1, 2], [0.5, 1.5, 1.7])"] } }),
   F({ id: "histogram", cat: "stats", name: "histogram", sig: "histogram(n, data)", tag: "Statistics", desc: "Splits the data range into n equal bins and returns [midpoint, count] rows — ready to plot.", params: [["n", "integer", "Number of bins."], ["data", "vector", "Values to bin."]], units: "Midpoints keep the data's unit.", related: ["hist", "median"], insert: "histogram(n, data)" }),
 
@@ -308,6 +308,16 @@ export const FUNCTIONS: FunctionRef[] = [
   F({ id: "fft-fn", cat: "signal", name: "fft / ifft", sig: "fft(v) · ifft(c)", tag: "Signal", desc: "Fast Fourier transform of a real 2ⁿ signal with symmetric 1/√N normalization; fft returns the N/2+1 non-redundant coefficients and ifft inverts them.", params: [["v", "vector", "Real signal, length 2ⁿ."], ["c", "vector", "Coefficients from fft."]], units: "Plain numbers.", related: ["FFT-fn", "cfft-fn"], insert: "fft(v)", example: { caption: "Round-tripping a signal through the transform:", regions: ["v := ifft(fft([1, 2, 3, 4, 3, 2, 1, 0]))"] } }),
   F({ id: "FFT-fn", cat: "signal", name: "FFT / IFFT", sig: "FFT(v) · IFFT(c)", tag: "Signal", desc: "Same shapes as fft/ifft with the electrical-engineering 1/N normalization on the forward transform.", params: [["v", "vector", "Real signal, length 2ⁿ."], ["c", "vector", "Coefficients from FFT."]], units: "Plain numbers.", related: ["fft-fn", "cfft-fn"], insert: "FFT(v)" }),
   F({ id: "cfft-fn", cat: "signal", name: "cfft / icfft / CFFT / ICFFT", sig: "cfft(v) · icfft(c)", tag: "Signal", desc: "Complex Fourier transforms for any signal length; lowercase 1/√N symmetric, uppercase 1/N forward.", params: [["v", "vector", "Complex or real signal, any length."]], units: "Plain numbers.", related: ["fft-fn", "FFT-fn"], insert: "cfft(v)" }),
+
+
+  /* ---- finance ---- */
+  F({ id: "fv-fn", cat: "finance", name: "fv / pv / pmt / nper / rate", sig: "fv(rate, nper, pmt, [pv]) · pmt(rate, nper, pv, [fv]) …", tag: "Finance", desc: "Time-value-of-money: future/present value, payment, period count, and the solved per-period rate. Spreadsheet sign convention (outflows negative).", params: [["rate", "real", "Per-period interest rate."], ["nper", "real", "Number of periods."], ["pmt / pv / fv", "real", "Payment, present, future value."]], units: "Plain numbers (currency-agnostic).", related: ["npv-fn", "ipmt-fn"], insert: "pmt(rate, nper, pv)", example: { caption: "Monthly payment on 300 000 over 30 years at 6% APR:", regions: ["M := pmt(0.06 / 12, 360, 300000)"], format: { decimals: 2 } } }),
+  F({ id: "npv-fn", cat: "finance", name: "npv / irr / mirr", sig: "npv(rate, v) · irr(v) · mirr(v, rf, rr)", tag: "Finance", desc: "Cash-flow analysis: net present value, internal rate of return, and modified IRR with separate finance/reinvest rates.", params: [["rate / rf / rr", "real", "Discount, finance, reinvest rates."], ["v", "vector", "Cash flows (irr: c0 at time zero; npv: first flow one period out)."]], units: "Plain numbers.", related: ["fv-fn", "ipmt-fn"], insert: "irr(v)", example: { caption: "Return of a −1000 outlay paying 500 for 3 years:", regions: ["r := irr([-1000, 500, 500, 500])"], format: { decimals: 4 } } }),
+  F({ id: "ipmt-fn", cat: "finance", name: "ipmt / ppmt", sig: "ipmt(rate, per, nper, pv, [fv]) · ppmt(…)", tag: "Finance", desc: "Interest and principal portions of payment number per of an amortizing loan.", params: [["rate", "real", "Per-period rate."], ["per", "integer", "Payment number (1-based)."], ["nper / pv / [fv]", "real", "Loan shape."]], units: "Plain numbers.", related: ["fv-fn", "npv-fn"], insert: "ipmt(rate, 1, nper, pv)" }),
+
+  /* ---- file access ---- */
+  F({ id: "readprn", cat: "fileio", name: "READPRN / READEXCEL / READFILE", sig: 'READPRN("name")', tag: "File access", desc: "Reads a worksheet attachment (delimited text or spreadsheet) as a matrix. The app loads attachments before recalculation; the read itself is instant and deterministic.", params: [["name", "string", "The attachment's file name."]], units: "Values come in as stored (numbers/text).", related: ["writeprn", "vlookup"], insert: 'READPRN("data.csv")' }),
+  F({ id: "writeprn", cat: "fileio", name: "WRITEPRN", sig: 'WRITEPRN("name", M)', tag: "File access", desc: "Queues a matrix for export under the given name (written out after the pass) and returns it unchanged.", params: [["name", "string", "Output file name."], ["M", "matrix", "Data to write."]], units: "Pass-through.", related: ["readprn"], insert: 'WRITEPRN("out.csv", M)' }),
 
   /* ---- solving ---- */
   F({
@@ -413,8 +423,8 @@ export const FUNCTIONS: FunctionRef[] = [
 
   /* ---- programming ---- */
   F({ id: "if", cat: "programming", name: "if", sig: "if(cond, then, else)", tag: "Programming", desc: "Returns then when cond is true, otherwise else.", params: [["cond", "boolean", "Condition to test."], ["then", "any", "Value if true."], ["else", "any", "Value if false."]], units: "then and else should share a dimension.", related: ["and", "or"], insert: "if(cond, then, else)" }),
-  F({ id: "and", cat: "programming", name: "and", sig: "and(a, b)", tag: "Programming", desc: "Logical conjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["or", "if"], insert: "and(a, b)" }),
-  F({ id: "or", cat: "programming", name: "or", sig: "or(a, b)", tag: "Programming", desc: "Logical disjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["and", "if"], insert: "or(a, b)" }),
+  F({ id: "and", cat: "programming", name: "and / AND / NOT / XOR", sig: "and(a, b) · AND(…) · NOT(v) · XOR(…)", tag: "Programming", desc: "Logical conjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["or", "if"], insert: "and(a, b)" }),
+  F({ id: "or", cat: "programming", name: "or / OR", sig: "or(a, b) · OR(…)", tag: "Programming", desc: "Logical disjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["and", "if"], insert: "or(a, b)" }),
   F({ id: "break", cat: "programming", name: "break", sig: "break", tag: "Programming", desc: "Program statement: exits the innermost for or while loop immediately.", params: [], units: "Not applicable.", related: ["continue", "onerror"], insert: "break" }),
   F({ id: "continue", cat: "programming", name: "continue", sig: "continue", tag: "Programming", desc: "Program statement: skips the rest of this loop pass and starts the next iteration.", params: [], units: "Not applicable.", related: ["break", "onerror"], insert: "continue" }),
   F({ id: "onerror", cat: "programming", name: "try / on error", sig: "try … on error", tag: "Programming", desc: "Program statement: runs the try body; if any line raises an error, runs the on-error body instead with the message bound to err.", params: [["try", "block", "Statements attempted first."], ["on error", "block", "Statements run when the try body fails; err holds the message."]], units: "Pass-through: the result carries whichever branch's units apply.", related: ["error", "iferror", "break"], insert: "try\n  \non error\n  " }),
@@ -456,7 +466,7 @@ export const FUNCTIONS: FunctionRef[] = [
   F({
     id: "roundup",
     cat: "mathtrig",
-    name: "ROUNDUP",
+    name: "ROUNDUP / ROUNDDOWN",
     sig: "ROUNDUP(x, [digits])",
     tag: "Math & trig",
     desc: "Rounds x away from zero to the given number of decimal places.",
@@ -473,15 +483,15 @@ export const FUNCTIONS: FunctionRef[] = [
       format: { decimals: 2, trailingZeros: true },
     },
   }),
-  F({ id: "mround", cat: "mathtrig", name: "MROUND", sig: "MROUND(x, m)", tag: "Math & trig", desc: "Rounds x to the nearest multiple of m.", params: [["x", "real | quantity", "Value to round."], ["m", "real", "Multiple to snap to."]], units: "Rounds the magnitude and keeps x's unit.", related: ["roundup", "int"], insert: "MROUND(x, 5)" }),
-  F({ id: "int", cat: "mathtrig", name: "INT", sig: "INT(x)", tag: "Math & trig", desc: "Rounds x down to the nearest integer (toward negative infinity).", params: [["x", "real | quantity", "Value to floor."]], units: "Keeps the unit of the argument.", related: ["roundup", "mround"], insert: "INT(x)" }),
-  F({ id: "sumproduct", cat: "mathtrig", name: "SUMPRODUCT", sig: "SUMPRODUCT(a, b, …)", tag: "Math & trig", desc: "Sum of the element-wise products of equal-length ranges.", params: [["a, b, …", "vector", "Ranges of the same length."]], units: "Units multiply through each product and add into the sum.", related: ["sumif", "mean"], insert: "SUMPRODUCT(a, b)" }),
+  F({ id: "mround", cat: "mathtrig", name: "MROUND / CEILING / FLOOR", sig: "MROUND(x, m)", tag: "Math & trig", desc: "Rounds x to the nearest multiple of m.", params: [["x", "real | quantity", "Value to round."], ["m", "real", "Multiple to snap to."]], units: "Rounds the magnitude and keeps x's unit.", related: ["roundup", "int"], insert: "MROUND(x, 5)" }),
+  F({ id: "int", cat: "mathtrig", name: "INT / QUOTIENT", sig: "INT(x)", tag: "Math & trig", desc: "Rounds x down to the nearest integer (toward negative infinity).", params: [["x", "real | quantity", "Value to floor."]], units: "Keeps the unit of the argument.", related: ["roundup", "mround"], insert: "INT(x)" }),
+  F({ id: "sumproduct", cat: "mathtrig", name: "SUMPRODUCT / SUMSQ", sig: "SUMPRODUCT(a, b, …)", tag: "Math & trig", desc: "Sum of the element-wise products of equal-length ranges.", params: [["a, b, …", "vector", "Ranges of the same length."]], units: "Units multiply through each product and add into the sum.", related: ["sumif", "mean"], insert: "SUMPRODUCT(a, b)" }),
 
   /* ---- statistics (criteria aggregates) ---- */
   F({
     id: "countif",
     cat: "stats",
-    name: "COUNTIF",
+    name: "COUNTIF / COUNT / COUNTA",
     sig: "COUNTIF(range, criteria)",
     tag: "Statistics",
     desc: "Counts the values in a range that meet a criterion.",
@@ -497,14 +507,14 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ['n := COUNTIF([12, 18, 41, 22], ">20")'],
     },
   }),
-  F({ id: "sumif", cat: "stats", name: "SUMIF", sig: "SUMIF(range, criteria, [sumRange])", tag: "Statistics", desc: "Sums the values that meet a criterion, optionally from an aligned sum range.", params: [["range", "vector", "Values to test."], ["criteria", "string | real", "Comparison or value to match."], ["[sumRange]", "vector", "Aligned values to sum instead."]], units: "The sum keeps the unit of the summed values.", related: ["countif", "sumproduct"], insert: 'SUMIF(range, ">0")' }),
-  F({ id: "large", cat: "stats", name: "LARGE", sig: "LARGE(range, k)", tag: "Statistics", desc: "Returns the k-th largest value in a range.", params: [["range", "vector", "Values to rank."], ["k", "integer", "Rank from the top (1 = largest)."]], units: "Keeps the unit of the selected value.", related: ["countif", "max", "min"], insert: "LARGE(range, 1)" }),
+  F({ id: "sumif", cat: "stats", name: "SUMIF / AVERAGEIF", sig: "SUMIF(range, criteria, [sumRange])", tag: "Statistics", desc: "Sums the values that meet a criterion, optionally from an aligned sum range.", params: [["range", "vector", "Values to test."], ["criteria", "string | real", "Comparison or value to match."], ["[sumRange]", "vector", "Aligned values to sum instead."]], units: "The sum keeps the unit of the summed values.", related: ["countif", "sumproduct"], insert: 'SUMIF(range, ">0")' }),
+  F({ id: "large", cat: "stats", name: "LARGE / SMALL", sig: "LARGE(range, k)", tag: "Statistics", desc: "Returns the k-th largest value in a range.", params: [["range", "vector", "Values to rank."], ["k", "integer", "Rank from the top (1 = largest)."]], units: "Keeps the unit of the selected value.", related: ["countif", "max", "min"], insert: "LARGE(range, 1)" }),
 
   /* ---- programming (logical) ---- */
   F({
     id: "iferror",
     cat: "programming",
-    name: "IFERROR",
+    name: "IFERROR / IFNA",
     sig: "IFERROR(value, fallback)",
     tag: "Programming",
     desc: "Returns value, or fallback if evaluating value raises an error.",
@@ -520,14 +530,14 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ["safe := IFERROR(1 m + 1 s, -1)"],
     },
   }),
-  F({ id: "ifs", cat: "programming", name: "IFS", sig: "IFS(c1, v1, c2, v2, …)", tag: "Programming", desc: "Returns the value for the first condition that is true.", params: [["c1, c2, …", "boolean", "Conditions, tested in order."], ["v1, v2, …", "any", "Value for each condition."]], units: "Branch values should share a dimension.", related: ["iferror", "switch", "if"], insert: "IFS(c1, v1, c2, v2)" }),
+  F({ id: "ifs", cat: "programming", name: "IFS / IF", sig: "IFS(c1, v1, c2, v2, …)", tag: "Programming", desc: "Returns the value for the first condition that is true.", params: [["c1, c2, …", "boolean", "Conditions, tested in order."], ["v1, v2, …", "any", "Value for each condition."]], units: "Branch values should share a dimension.", related: ["iferror", "switch", "if"], insert: "IFS(c1, v1, c2, v2)" }),
   F({ id: "switch", cat: "programming", name: "SWITCH", sig: "SWITCH(expr, case1, val1, …, [default])", tag: "Programming", desc: "Compares expr to each case and returns the matching value, or a trailing default.", params: [["expr", "any", "Value to match."], ["caseN, valN", "any", "Case/value pairs."], ["[default]", "any", "Result when nothing matches."]], units: "Branch values should share a dimension.", related: ["iferror", "ifs", "if"], insert: 'SWITCH(expr, 1, "a", 2, "b", "other")' }),
 
   /* ---- string (text) ---- */
   F({
     id: "left",
     cat: "string",
-    name: "LEFT",
+    name: "LEFT / RIGHT / MID / LEN",
     sig: "LEFT(text, [n])",
     tag: "String",
     desc: "Returns the first n characters of text (default 1).",
@@ -543,9 +553,9 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ['tag := LEFT("B12-edge", 3)'],
     },
   }),
-  F({ id: "upper", cat: "string", name: "UPPER", sig: "UPPER(text)", tag: "String", desc: "Converts text to upper case.", params: [["text", "string", "Source text."]], units: "Not applicable.", related: ["left", "substitute"], insert: "UPPER(text)" }),
-  F({ id: "substitute", cat: "string", name: "SUBSTITUTE", sig: "SUBSTITUTE(text, old, new, [instance])", tag: "String", desc: "Replaces occurrences of old with new (all, or only the nth).", params: [["text", "string", "Source text."], ["old", "string", "Substring to replace."], ["new", "string", "Replacement."], ["[instance]", "integer", "Which occurrence (default all)."]], units: "Not applicable.", related: ["left", "textjoin"], insert: 'SUBSTITUTE(text, "-", " ")' }),
-  F({ id: "textjoin", cat: "string", name: "TEXTJOIN", sig: "TEXTJOIN(delim, ignoreEmpty, …)", tag: "String", desc: "Joins values with a delimiter, optionally skipping empties.", params: [["delim", "string", "Separator between values."], ["ignoreEmpty", "boolean", "Skip empty values when true."], ["…", "any", "Values to join."]], units: "Not applicable.", related: ["concat", "substitute"], insert: 'TEXTJOIN(", ", true, a, b)' }),
+  F({ id: "upper", cat: "string", name: "UPPER / LOWER / PROPER / TRIM", sig: "UPPER(text)", tag: "String", desc: "Converts text to upper case.", params: [["text", "string", "Source text."]], units: "Not applicable.", related: ["left", "substitute"], insert: "UPPER(text)" }),
+  F({ id: "substitute", cat: "string", name: "SUBSTITUTE / FIND / SEARCH", sig: "SUBSTITUTE(text, old, new, [instance])", tag: "String", desc: "Replaces occurrences of old with new (all, or only the nth).", params: [["text", "string", "Source text."], ["old", "string", "Substring to replace."], ["new", "string", "Replacement."], ["[instance]", "integer", "Which occurrence (default all)."]], units: "Not applicable.", related: ["left", "textjoin"], insert: 'SUBSTITUTE(text, "-", " ")' }),
+  F({ id: "textjoin", cat: "string", name: "TEXTJOIN / CONCAT / REPT / VALUE", sig: "TEXTJOIN(delim, ignoreEmpty, …)", tag: "String", desc: "Joins values with a delimiter, optionally skipping empties.", params: [["delim", "string", "Separator between values."], ["ignoreEmpty", "boolean", "Skip empty values when true."], ["…", "any", "Values to join."]], units: "Not applicable.", related: ["concat", "substitute"], insert: 'TEXTJOIN(", ", true, a, b)' }),
 
   /* ---- date & time ---- */
   F({
@@ -568,8 +578,8 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ["d := DATE(2024, 1, 1)"],
     },
   }),
-  F({ id: "year", cat: "date", name: "YEAR", sig: "YEAR(serial)", tag: "Date & time", desc: "The calendar year of a date serial.", params: [["serial", "integer", "A date serial (e.g. from DATE)."]], units: "Dimensionless.", related: ["date", "weekday"], insert: "YEAR(d)" }),
+  F({ id: "year", cat: "date", name: "YEAR / MONTH / DAY", sig: "YEAR(serial)", tag: "Date & time", desc: "The calendar year of a date serial.", params: [["serial", "integer", "A date serial (e.g. from DATE)."]], units: "Dimensionless.", related: ["date", "weekday"], insert: "YEAR(d)" }),
   F({ id: "weekday", cat: "date", name: "WEEKDAY", sig: "WEEKDAY(serial, [type])", tag: "Date & time", desc: "Day of week of a date serial.", params: [["serial", "integer", "A date serial."], ["[type]", "integer", "1 Sun=1…Sat=7 (default), 2 Mon=1…Sun=7, 3 Mon=0…Sun=6."]], units: "Dimensionless.", related: ["date", "year"], insert: "WEEKDAY(d)" }),
-  F({ id: "edate", cat: "date", name: "EDATE", sig: "EDATE(serial, months)", tag: "Date & time", desc: "Shifts a date by whole months, clamping the day to the month's length.", params: [["serial", "integer", "A date serial."], ["months", "integer", "Months to add (may be negative)."]], units: "Dimensionless.", related: ["date", "datedif"], insert: "EDATE(d, 1)" }),
-  F({ id: "datedif", cat: "date", name: "DATEDIF", sig: 'DATEDIF(start, end, unit)', tag: "Date & time", desc: 'Difference between two dates in "D" days, "M" complete months, or "Y" complete years.', params: [["start", "integer", "Start date serial."], ["end", "integer", "End date serial."], ["unit", "string", '"D", "M", or "Y".']], units: "Dimensionless.", related: ["date", "edate", "year"], insert: 'DATEDIF(start, end, "Y")' }),
+  F({ id: "edate", cat: "date", name: "EDATE / EOMONTH", sig: "EDATE(serial, months)", tag: "Date & time", desc: "Shifts a date by whole months, clamping the day to the month's length.", params: [["serial", "integer", "A date serial."], ["months", "integer", "Months to add (may be negative)."]], units: "Dimensionless.", related: ["date", "datedif"], insert: "EDATE(d, 1)" }),
+  F({ id: "datedif", cat: "date", name: "DATEDIF / DAYS / DATEVALUE", sig: 'DATEDIF(start, end, unit)', tag: "Date & time", desc: 'Difference between two dates in "D" days, "M" complete months, or "Y" complete years.', params: [["start", "integer", "Start date serial."], ["end", "integer", "End date serial."], ["unit", "string", '"D", "M", or "Y".']], units: "Dimensionless.", related: ["date", "edate", "year"], insert: 'DATEDIF(start, end, "Y")' }),
 ];

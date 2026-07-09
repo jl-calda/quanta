@@ -22,6 +22,8 @@ export const TREE: ReferenceTree = {
     { id: "programming", label: "Programming" },
     { id: "string", label: "String" },
     { id: "date", label: "Date & time" },
+    { id: "finance", label: "Finance" },
+    { id: "fileio", label: "File access" },
     { id: "engineering", label: "Engineering" },
   ],
   UNITS: [

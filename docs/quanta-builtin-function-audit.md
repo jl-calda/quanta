@@ -160,6 +160,14 @@ typecheck → lint → test → production build, all green before commit; decis
 - `lib/calc/reference/functions.ts`, `tree.ts` — catalog scaling, all phases
 - `lib/calc/worker/python/numeric.ts` — Phase 5 PDE
 
+## Implementation status (this branch)
+
+- **Phase 1 ✅** break / continue / try-on error / for-over-vector / recursion cap (500) / `error()`.
+- **Phase 2 ✅** lookups engine-wide (BREAKING: `Index` → `INDEX`), inline `root`/`polyroots`, matrix ops (augment/stack/submatrix/rank/tr/geninv/svds/svd/norms/cholesky/genvals), unit-aware sorts, coordinate transforms, Mathcad strings, type checks + UnitsOf/SIUnitsOf, var/Var-stdev/Stdev case pairs, cvar/skew/kurt/hist/histogram.
+- **Phase 3 ✅** special functions (lnGamma, erfc/erfinv, incomplete Γ/Β, Bessel J/Y/I/K + spherical; Airy deferred) and d/p/q/r × 17 distributions + rnd/seed/cnorm with deterministic seeded randomness.
+- **Phase 4 ✅** line/slope/intercept/stderr/medfit (unit-aware), linfit/genfit + named models, regress/loess/splines through the 4-arg `interp`, ksmooth/medsmooth/supsmooth (fixed-span approx.), fft/FFT/cfft/CFFT pairs (`predict` deferred).
+- **Phase 5 ✅** finance (fv/pv/pmt/nper/rate/npv/irr/mirr/ipmt/ppmt), READPRN/READEXCEL/WRITEPRN over a sync data registry (app-side attachment wiring is follow-up), catalog integrity tests (no vaporware / no dark matter). **Deferred:** pdesolve/numol worker completion (SciPy wheels unfetchable in this environment — remains the pre-existing tracker TODO), DoE, image/WAV I/O.
+
 ## Phase 0 probe results (mathjs 14.9.1, verified in-repo)
 
 Available: `fft ifft erf gamma lgamma corr mode pinv eigs qr lup lusolve polynomialRoot variance std mad quantileSeq cumsum kron expm sqrtm combinations permutations zeta sort` — all functions.

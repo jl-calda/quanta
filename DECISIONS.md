@@ -2,6 +2,29 @@
 
 Running log of non-obvious choices, per CLAUDE.md. Newest first.
 
+## Function library Phase 5 — finance, file access, catalog integrity (PDE deferred)
+
+- **finance.ts**: fv/pv/pmt/nper/rate/npv/irr/mirr/ipmt/ppmt with the spreadsheet sign
+  convention; `rate` and `irr` solve by deterministic bisection on the NPV polynomial (no
+  Newton seed sensitivity); ipmt derives from the running balance so ipmt+ppmt ≡ pmt exactly.
+- **File access = a synchronous data registry** (`lib/calc/data-registry.ts`, the
+  program-registry pattern): the app layer parses worksheet attachments into plain 2-D arrays
+  and binds them BEFORE a pass; READPRN/READEXCEL/READFILE are then pure sync lookups (a
+  missing name lists what IS available), WRITEPRN queues to an outbox the app drains after the
+  pass. **App-side wiring (attachment upload → parse via the existing `xlsx` dep → registry) is
+  the follow-up**; the engine seam and functions are done and tested.
+- **Catalog integrity tests are now structural**: "no vaporware" (every catalogued function
+  name resolves to a callable on the shared instance, small explicit allowlist for region
+  constructs and program statements) and "no dark matter" (every registered library name has a
+  catalog entry, matched against slash-separated display names). Getting them green closed ~46
+  gaps — sibling names merged into existing entries (ROUNDUP / ROUNDDOWN, LEFT / RIGHT / MID /
+  LEN, …) and new Finance / File access categories.
+- **pdesolve/numol stay stubs, deliberately.** Completing PDE method-of-lines needs the Pyodide
+  worker + SciPy wheels, which this environment can't fetch (CDN blocked — the pyodide smoke
+  lane self-skips), so the work couldn't be runtime-verified to the project's bar. Already a
+  tracker TODO; unchanged. **DoE functions remain not implemented** (documented as absent in
+  the audit; niche for the target users).
+
 ## Function library Phase 4 — curve fitting, splines, smoothing, FFT
 
 - **`lib/calc/nlls.ts` is a fresh compact Levenberg–Marquardt, NOT an extraction from

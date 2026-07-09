@@ -29,6 +29,8 @@ import { makeDistributionFunctions } from "./distributions";
 import { makeFittingFunctions } from "./fitting";
 import { makeSmoothingFunctions } from "./smoothing";
 import { makeFourierFunctions } from "./fourier";
+import { makeFinanceFunctions } from "./finance";
+import { makeFileioFunctions } from "./fileio";
 import { makeLookupFunctions } from "../lookups";
 
 type Fn = (...args: unknown[]) => unknown;
@@ -51,9 +53,21 @@ function libraryFunctions(math: MathJsInstance): Record<string, Fn> {
     ...makeSmoothingFunctions(math),
     ...makeFourierFunctions(math),
     ...makeFittingFunctions(math),
+    ...makeFinanceFunctions(),
+    ...makeFileioFunctions(math),
     // Lookups & interpolation (lookups.ts) — engine-wide, not per-table-cell.
     ...makeLookupFunctions(math),
   };
+}
+
+/**
+ * Every name the library registers (post interp-merge) — the reference
+ * catalog's "no dark matter" integrity test walks this list.
+ */
+export function libraryFunctionNames(math: MathJsInstance): string[] {
+  const fns = libraryFunctions(math);
+  delete fns.__quantaInterp4; // merged into the polymorphic `interp`
+  return Object.keys(fns);
 }
 
 /** Register the whole library onto the shared mathjs instance. */
