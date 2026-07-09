@@ -32,6 +32,7 @@ import type {
   UnitSystem,
 } from "@/lib/calc";
 import type {
+  AreaRegion,
   ControlRegion,
   PlotRegion,
   ProgramRegion,
@@ -580,6 +581,34 @@ export function findRegion(
     if (region.id === id) return region;
   }
   return undefined;
+}
+
+/**
+ * The area a selection targets for area-scoped commands (Lock area, …): the
+ * region itself when it IS an area, else its nearest enclosing area, else null.
+ */
+export function findAreaOf(
+  content: WorksheetContent,
+  id: string,
+): AreaRegion | null {
+  const walk = (regions: Region[], enclosing: AreaRegion | null): AreaRegion | null | undefined => {
+    for (const region of regions) {
+      const here = region.type === "area" ? region : enclosing;
+      if (region.id === id) return here;
+      if (region.type === "area") {
+        const found = walk(region.regions, region);
+        if (found !== undefined) return found;
+      }
+    }
+    return undefined;
+  };
+  for (const row of content.rows) {
+    for (const cell of row.cells) {
+      const found = walk(cell.regions, null);
+      if (found !== undefined) return found;
+    }
+  }
+  return null;
 }
 
 /** True when `id` is one of `regions` or nested inside one of their areas. */

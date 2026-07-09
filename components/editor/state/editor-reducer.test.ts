@@ -1244,6 +1244,125 @@ describe("area region", () => {
   });
 });
 
+describe("LOCK_AREA / UNLOCK_AREA — the lock guard", () => {
+  const lockedDoc = (locked = true): WorksheetContent => ({
+    version: 1,
+    rows: [
+      {
+        id: "r1",
+        columns: 1,
+        cells: [
+          {
+            regions: [
+              { id: "top", type: "math", indent: 0, source: "a := 1" },
+              {
+                id: "AR",
+                type: "area",
+                indent: 0,
+                title: "Protected",
+                collapsed: false,
+                locked,
+                regions: [{ id: "inner", type: "math", indent: 0, source: "b := 2" }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const getArea = (s: EditorState) => findRegion(s.content, "AR") as AreaRegion;
+
+  it("LOCK_AREA locks with a hash + hide flag; UNLOCK_AREA clears all of it", () => {
+    let s = editorReducer(freshState(lockedDoc(false)), {
+      type: "LOCK_AREA",
+      id: "AR",
+      passwordHash: "abc123",
+      hideContents: true,
+    });
+    expect(getArea(s)).toMatchObject({ locked: true, lockHidesContent: true, passwordHash: "abc123" });
+    expect(s.saveState).toBe("unsaved");
+
+    s = editorReducer(s, { type: "UNLOCK_AREA", id: "AR" });
+    const area = getArea(s);
+    // Cleared, not left as `false`, so the JSONB stays free of dead flags.
+    expect("locked" in area).toBe(false);
+    expect("lockHidesContent" in area).toBe(false);
+    expect("passwordHash" in area).toBe(false);
+  });
+
+  it("locking drops selection and editing that sat inside the subtree", () => {
+    let s = editorReducer(freshState(lockedDoc(false)), { type: "SELECT", id: "inner" });
+    s = editorReducer(s, { type: "LOCK_AREA", id: "AR" });
+    expect(s.selectedId).toBe("AR");
+    expect(s.editingId).toBeNull();
+  });
+
+  it("rejects edits inside a locked area (source, title, delete, insert)", () => {
+    const s = freshState(lockedDoc());
+    const edit = editorReducer(s, { type: "EDIT_SOURCE", id: "inner", source: "b := 99" });
+    expect(edit).toBe(s);
+    const rename = editorReducer(s, { type: "SET_REGION_PROP", id: "AR", patch: { title: "Renamed" } });
+    expect(rename).toBe(s);
+    const del = editorReducer(s, { type: "DELETE_REGION", id: "inner" });
+    expect(del).toBe(s);
+    const delArea = editorReducer(s, { type: "DELETE_REGION", id: "AR" });
+    expect(delArea).toBe(s);
+    const insert = editorReducer(s, { type: "INSERT_REGION", regionType: "math", anchorId: "inner", where: "below" });
+    expect(insert).toBe(s);
+    const ungroup = editorReducer(s, { type: "UNGROUP_AREA", id: "AR" });
+    expect(ungroup).toBe(s);
+  });
+
+  it("never opens an edit field inside a locked subtree", () => {
+    const s = freshState(lockedDoc());
+    const editing = editorReducer(s, { type: "BEGIN_EDIT", id: "inner" });
+    expect(editing).toBe(s);
+    // Outside the lock, BEGIN_EDIT works as ever.
+    const outside = editorReducer(s, { type: "BEGIN_EDIT", id: "top" });
+    expect(outside.editingId).toBe("top");
+  });
+
+  it("still allows edits OUTSIDE the locked area", () => {
+    const s = freshState(lockedDoc());
+    const edit = editorReducer(s, { type: "EDIT_SOURCE", id: "top", source: "a := 5" });
+    expect(edit).not.toBe(s);
+    expect((findRegion(edit.content, "top") as { source: string }).source).toBe("a := 5");
+  });
+
+  it("allows collapsing and unlocking a locked area", () => {
+    const s = freshState(lockedDoc());
+    const collapsed = editorReducer(s, { type: "TOGGLE_AREA", id: "AR" });
+    expect(getArea(collapsed).collapsed).toBe(true);
+    const unlocked = editorReducer(s, { type: "UNLOCK_AREA", id: "AR" });
+    expect(getArea(unlocked).locked).toBeUndefined();
+  });
+
+  it("lock state round-trips through the content schema (save→load)", () => {
+    const s = editorReducer(freshState(lockedDoc(false)), {
+      type: "LOCK_AREA",
+      id: "AR",
+      passwordHash: "abc123",
+      hideContents: true,
+    });
+    const parsed = parseContent(s.content);
+    expect(findRegion(parsed, "AR") as AreaRegion).toMatchObject({
+      locked: true,
+      lockHidesContent: true,
+      passwordHash: "abc123",
+    });
+  });
+
+  it("SET_AREA_VISIBLE_WHEN sets and clears the condition (unlocked areas only)", () => {
+    const s = freshState(lockedDoc(false));
+    const set = editorReducer(s, { type: "SET_AREA_VISIBLE_WHEN", id: "AR", expr: "show == 1" });
+    expect(getArea(set).visibleWhen).toBe("show == 1");
+    const cleared = editorReducer(set, { type: "SET_AREA_VISIBLE_WHEN", id: "AR", expr: "  " });
+    expect("visibleWhen" in getArea(cleared)).toBe(false);
+    const locked = freshState(lockedDoc());
+    expect(editorReducer(locked, { type: "SET_AREA_VISIBLE_WHEN", id: "AR", expr: "x > 1" })).toBe(locked);
+  });
+});
+
 describe("SELECT_STEP / SELECT_EDGE — keyboard navigation", () => {
   it("steps the primary forward and backward in reading order", () => {
     let s = editorReducer(freshState(listDoc()), { type: "SELECT", id: "A" });

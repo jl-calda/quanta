@@ -85,7 +85,7 @@ export function Inspector() {
           {region.type === "table" && <TableInspector region={region} set={set} dispatch={dispatch} />}
           {region.type === "plot" && <PlotInspector region={region} set={set} dispatch={dispatch} />}
           {region.type === "control" && <ControlInspector region={region} set={set} />}
-          {region.type === "area" && <AreaInspector region={region} set={set} />}
+          {region.type === "area" && <AreaInspector region={region} set={set} dispatch={dispatch} />}
           {region.type === "solve" && <SolveInspector region={region} set={set} />}
           {region.type === "program" && <ProgramInspector region={region} set={set} />}
           {region.type === "sweep" && <SweepInspector region={region} set={set} />}
@@ -205,23 +205,50 @@ function TextInspector({ region, set }: { region: TextRegion; set: (p: RegionPat
 }
 
 /**
- * Area inspector — rename the collapsible section and toggle its fold state. Both
- * persist through the shared `SET_REGION_PROP` path (`RegionPatch.title` /
- * `.collapsed` already exist), so no dedicated action or schema change is needed.
- * Title falls back to "Area" when cleared (the schema default — it's required).
- * `visibleWhen` is intentionally not surfaced here: it's an engine-touching seam
- * owned by a later tracker row.
+ * Area inspector — rename the collapsible section, toggle its fold state, and
+ * set the `visibleWhen` condition (a boolean expression over worksheet names —
+ * false hides the area from canvas and print while it keeps computing). Locked
+ * areas are frozen: the reducer guard rejects writes, so the fields disable and
+ * a hint points at the Review-tab unlock instead of failing silently.
  */
-function AreaInspector({ region, set }: { region: AreaRegion; set: (p: RegionPatch) => void }) {
+function AreaInspector({
+  region,
+  set,
+  dispatch,
+}: {
+  region: AreaRegion;
+  set: (p: RegionPatch) => void;
+  dispatch: Dispatch<EditorAction>;
+}) {
+  const locked = region.locked === true;
   return (
     <Group eyebrow="Area">
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      {locked && (
+        <p style={{ font: "12px/1.5 var(--font-sans)", color: "var(--text-muted)", margin: 0 }}>
+          This area is locked. Unlock it from Review → Unlock area to make changes.
+        </p>
+      )}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, opacity: locked ? 0.6 : 1 }}>
         <span style={{ font: "12.5px/1 var(--font-sans)", color: "var(--text-primary)" }}>Title</span>
-        <Input key={region.id} defaultValue={region.title} placeholder="Area" onBlur={(e) => set({ title: e.target.value.trim() || "Area" })} />
+        <Input key={region.id} defaultValue={region.title} placeholder="Area" disabled={locked} onBlur={(e) => set({ title: e.target.value.trim() || "Area" })} />
       </div>
       <Row label="Collapsed">
         <Switch checked={region.collapsed} onChange={(e) => set({ collapsed: e.target.checked })} />
       </Row>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, opacity: locked ? 0.6 : 1 }}>
+        <span style={{ font: "12.5px/1 var(--font-sans)", color: "var(--text-primary)" }}>Visible when</span>
+        <Input
+          mono
+          key={`${region.id}-vw`}
+          defaultValue={region.visibleWhen ?? ""}
+          placeholder="e.g. LoadCase == 2"
+          disabled={locked}
+          onBlur={(e) => dispatch({ type: "SET_AREA_VISIBLE_WHEN", id: region.id, expr: e.target.value })}
+        />
+        <span style={{ font: "11.5px/1.5 var(--font-sans)", color: "var(--text-muted)" }}>
+          False hides this section from the worksheet and print. Its math still calculates.
+        </span>
+      </div>
     </Group>
   );
 }

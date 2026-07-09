@@ -82,10 +82,10 @@ function HomeTab({ cmd, sel }: TabProps) {
   return (
     <>
       <Group caption="Clipboard">
-        <BigBtn icon="paste" label="Paste" dropdown disabled />
+        <BigBtn icon="paste" label="Paste" onClick={cmd.paste} disabled={!sel.canEdit || !sel.canPaste} />
         <SmStack w={92}>
-          <SmBtn icon="cut" label="Cut" disabled />
-          <SmBtn icon="copy" label="Copy" disabled />
+          <SmBtn icon="cut" label="Cut" onClick={cmd.cutSelected} disabled={!sel.canEdit || !sel.hasSelection} />
+          <SmBtn icon="copy" label="Copy" onClick={cmd.copySelected} disabled={!sel.hasSelection} />
         </SmStack>
       </Group>
       <Group caption="Region">
@@ -503,7 +503,12 @@ function ReviewTab({ cmd, sel }: TabProps) {
         <BigBtn icon="spell" label="Spell check" disabled />
       </Group>
       <Group caption="Protect">
-        <BigBtn icon="protect" label="Lock area" dropdown disabled />
+        <BigBtn
+          icon="protect"
+          label={sel.areaLocked ? "Unlock area" : "Lock area"}
+          onClick={cmd.lockArea}
+          disabled={!sel.canEdit || !sel.areaId}
+        />
       </Group>
     </>
   );

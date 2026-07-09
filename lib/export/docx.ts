@@ -20,6 +20,7 @@ import {
   WidthType,
 } from "docx";
 import { evaluateTable, type RegionResult } from "@/lib/calc";
+import { evaluateVisibleWhen, scopeForVisibility } from "@/lib/worksheet/area-visibility";
 import type { Region, TableRegion } from "@/lib/worksheet/content";
 import type { ExportDocumentProps } from "./document";
 import { selectInputs } from "./inputs";
@@ -102,11 +103,24 @@ function regionChildren(region: Region, results: Map<string, RegionResult>): (Pa
       const t = dataTable(region);
       return t ? [t, new Paragraph({ text: "" })] : [];
     }
-    case "area":
+    case "area": {
+      // Mirror the PDF path: a false `visibleWhen` drops the section from the
+      // document; a lock-hidden body keeps the title with a note.
+      if (region.visibleWhen?.trim()) {
+        const verdict = evaluateVisibleWhen(region.visibleWhen, scopeForVisibility(results.values()));
+        if (!verdict.visible) return [];
+      }
+      if (region.locked === true && region.lockHidesContent === true) {
+        return [
+          new Paragraph({ text: region.title, heading: HeadingLevel.HEADING_3 }),
+          new Paragraph({ children: [new TextRun({ text: "Contents locked and hidden by the author.", italics: true, color: "6B7280" })] }),
+        ];
+      }
       return [
         new Paragraph({ text: region.title, heading: HeadingLevel.HEADING_3 }),
         ...region.regions.flatMap((child) => regionChildren(child, results)),
       ];
+    }
     default:
       return [];
   }

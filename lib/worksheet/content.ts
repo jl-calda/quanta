@@ -426,12 +426,27 @@ const controlRegionSchema = z
     options: z.array(controlOptionSchema).optional(),
   })
   .passthrough();
+/*
+ * Area protection (Mathcad "lock area", Func §6.8). Soft protection: the hash
+ * lives in the JSONB content a collaborator with API access can read, so this
+ * guards against accidental edits, not adversaries — the server-enforced
+ * redaction upgrade path is logged in DECISIONS.md. `locked` freezes the whole
+ * subtree (edit/delete/reorder rejected in the reducer); `lockHidesContent`
+ * additionally hides the body while locked (regions still COMPUTE — hidden is
+ * not `disabled`). `visibleWhen` is a boolean expression over worksheet scope
+ * (BlockPad-style conditional sections); a false hides the area from canvas and
+ * print, again without removing it from the calculation.
+ */
 const areaRegionSchema = z
   .object({
     ...regionBase,
     type: z.literal("area"),
     title: z.string().default("Area"),
     collapsed: z.boolean().default(false),
+    locked: z.boolean().optional(),
+    lockHidesContent: z.boolean().optional(),
+    passwordHash: z.string().optional(),
+    visibleWhen: z.string().optional(),
     regions: z.array(z.lazy((): z.ZodTypeAny => regionSchema)).default([]),
   })
   .passthrough();
@@ -805,6 +820,14 @@ export interface AreaRegion extends RegionBase {
   type: "area";
   title: string;
   collapsed: boolean;
+  /** Frozen against edits (Mathcad lock — soft protection, see schema note). */
+  locked?: boolean;
+  /** While locked, the body is hidden too (regions still compute). */
+  lockHidesContent?: boolean;
+  /** SHA-256 of the lock password; absent = lock without a password. */
+  passwordHash?: string;
+  /** Boolean expression over worksheet scope; false hides the area (canvas + print). */
+  visibleWhen?: string;
   regions: Region[];
   [key: string]: unknown;
 }
