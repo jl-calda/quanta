@@ -2,6 +2,37 @@
 
 Running log of non-obvious choices, per CLAUDE.md. Newest first.
 
+## Function library Phase 3 — special functions + probability distributions (pure TS, no deps)
+
+- **special.ts** implements the classical cores in-house per the Phase 0 decision: Lanczos
+  `lnGamma`, incomplete gamma `gammp`/`gammq` (series + continued fraction, ~machine precision),
+  regularized incomplete beta `ibeta` (betacf), `erfc` via Q(½, x²) (precise deep into the tail
+  where 1−erf underflows), `erfinv`/qnorm via Acklam + one Halley refinement (~1e-15). Bessel
+  J/Y/I/K (orders 0, 1, n by stable recurrences) + spherical js/ys are the classical NR rational
+  approximations — **~1e-7 relative**, stated in the catalog; mathjs's machine-precision `erf`
+  and `gamma` stay untouched (same-name-same-semantics policy). `gammp/gammq` are exported for
+  distributions but NOT registered as user functions — the names pgamma/qgamma belong to the
+  gamma DISTRIBUTION. **Airy Ai/Bi deliberately skipped** (needs fractional-order Bessel for a
+  function structural engineers essentially never call; revisit on demand).
+- **distributions.ts** ships Mathcad's full d/p/q/r scheme × 17 families (norm, lnorm, unif,
+  exp, logis, cauchy, weibull(+optional scale), gamma, beta, chisq, t, F, binom, pois, geom
+  (failures-before-success, Mathcad convention), nbinom, hypergeom) + `rnd`/`seed`/`cnorm`.
+  Continuous quantiles invert their CDF by bracketed bisection (deterministic, ~1e-13 on x);
+  discrete quantiles binary-search the CDF. The t CDF uses the symmetric form
+  P(|T|≤x) = I_{x²/(d+x²)}(½, d/2) — the textbook I_{d/(d+x²)}(d/2, ½) form plateaus in double
+  precision near x = 0 and broke p(q(½)) round-trips at 1e-8.
+- **Deterministic randomness landed as designed:** module-level mulberry32, `resetRandom()`
+  called at the top of `evaluateParsed` (recalc.ts) so every evaluation pass — client, worker,
+  Node export — renders identical rnd/r* values; `seed(n)` re-seeds mid-sheet; every r-function
+  samples by inverse CDF (one uniform per draw) so sequences are reproducible across families.
+  r-functions return a VECTOR of m draws (Mathcad signature `rnorm(m, μ, σ)`).
+- **Tests are identity-driven, not golden-file-driven**: p∘q round-trips across a probability
+  grid for all 12 continuous families, cross-family identities that traverse different code
+  paths (χ²(2) = exp(½), t(1) = Cauchy, F(1,d) = t(d)², gamma(1) = exp, beta(1,1) = uniform,
+  Σdpois = ppois via gammq), Bessel Wronskian, plus the classic table constants (qnorm 1.96,
+  qt(0.975,10) = 2.2281, χ²/F 95% points). Reference tree gained "Special functions" and
+  "Probability" categories (~28 entries).
+
 ## Function library Phase 2 — lookups engine-wide, root/polyroots, matrix/string/stats families
 
 - **Lookups went engine-wide and lookups.ts became a factory.** `makeLookupFunctions(math)`

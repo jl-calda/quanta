@@ -11,7 +11,9 @@ import { CONSTANTS } from "@/lib/constants/catalog";
 export const TREE: ReferenceTree = {
   FUNCTIONS: [
     { id: "mathtrig", label: "Math & trig" },
+    { id: "special", label: "Special functions" },
     { id: "stats", label: "Statistics" },
+    { id: "probability", label: "Probability" },
     { id: "solving", label: "Solving" },
     { id: "matrix", label: "Matrix & vector" },
     { id: "lookup", label: "Lookup & data" },

@@ -24,6 +24,8 @@ import { makeSolvingFunctions } from "./solving";
 import { makeVectorFunctions } from "./vector";
 import { makeStrings2Functions } from "./strings2";
 import { makeStats2Functions } from "./stats2";
+import { makeSpecialFunctions } from "./special";
+import { makeDistributionFunctions } from "./distributions";
 import { makeLookupFunctions } from "../lookups";
 
 type Fn = (...args: unknown[]) => unknown;
@@ -41,6 +43,8 @@ function libraryFunctions(math: MathJsInstance): Record<string, Fn> {
     ...makeVectorFunctions(math),
     ...makeStrings2Functions(),
     ...makeStats2Functions(math),
+    ...makeSpecialFunctions(),
+    ...makeDistributionFunctions(),
     // Lookups & interpolation (lookups.ts) — engine-wide, not per-table-cell.
     ...makeLookupFunctions(math),
   };
@@ -62,4 +66,7 @@ export {
   makeVectorFunctions,
   makeStrings2Functions,
   makeStats2Functions,
+  makeSpecialFunctions,
+  makeDistributionFunctions,
 };
+export { resetRandom } from "./distributions";

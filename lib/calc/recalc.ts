@@ -13,6 +13,7 @@
  * debouncing lives in the UI — so it behaves identically on client, worker, Node.
  */
 import { math } from "./math";
+import { resetRandom } from "./functions/distributions";
 import { parseRegion, filterUnitLiterals, type ParsedRegion } from "./parse";
 import {
   analyzeDependencies,
@@ -76,6 +77,10 @@ export function evaluateParsed(
   options: EvaluateOptions = {},
 ): SheetResult {
   const system = options.unitSystem ?? SI_SYSTEM;
+
+  // Deterministic randomness: every evaluation pass starts from the same seed,
+  // so rnd()/rnorm() render identically on client, worker, and Node export.
+  resetRandom();
 
   const analysis = analyzeDependencies(buildNodes(parsed));
 
