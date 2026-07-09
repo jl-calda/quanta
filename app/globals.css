@@ -58,8 +58,9 @@
          Tailwind font utilities and the --font-* tokens never diverge) ---- */
   --font-sans: var(--font-geist-sans), "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, "SF Mono", "Cascadia Code", monospace;
-  /* Rendered math in the modern sans face (user-directed — replaces STIX). */
-  --font-math: var(--font-geist-sans), "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Rendered math: Fira Math when present (see public/fonts/fira-math/),
+     else the modern sans stack (user-directed — replaces STIX). */
+  --font-math: "Fira Math", var(--font-geist-sans), "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* ---- Type scale (11 / 12 / 13 / 14 / 16 / 20 / 28) ---- */
   --text-11: 11px;

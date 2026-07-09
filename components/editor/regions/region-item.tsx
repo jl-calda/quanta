@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Dispatch } from "react";
 import type { AreaRegion, Region } from "@/lib/worksheet/content";
 import { useEditor } from "../state/editor-provider";
@@ -38,6 +38,16 @@ export function RegionItem({ region }: { region: Region }) {
 
   const [dropPos, setDropPos] = useState<null | "before" | "after">(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+
+  // Zero-shift editing: KaTeX (committed) and MathLive (editing) wrap the same
+  // content in slightly different struts, so the edit box can be a few px
+  // shorter. Remember the committed height and pin it as min-height while
+  // editing — entering/leaving edit mode then never moves any other line.
+  // Content that genuinely grows mid-edit (a new fraction) may still expand.
+  const committedHeight = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!editing && wrapRef.current) committedHeight.current = wrapRef.current.offsetHeight;
+  });
 
   // Roving-tabindex focus: keep DOM focus on the lone primary selection (and not
   // while editing — the field owns focus then) so arrow-key navigation and the
@@ -117,6 +127,9 @@ export function RegionItem({ region }: { region: Region }) {
         position: "relative",
         marginLeft: `calc(${region.indent} * var(--ws-indent))`,
         padding: "var(--ws-region-pad-y) var(--ws-region-pad-x)",
+        ...(editing && committedHeight.current
+          ? { minHeight: committedHeight.current, display: "flex", alignItems: "center" }
+          : null),
       }}
     >
       {region.indent > 0 && <span className="indent-guide" />}

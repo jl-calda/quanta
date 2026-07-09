@@ -37,6 +37,32 @@ export interface PaginateResult {
  * breaks onto the next page — mirroring an un-splittable region in the print
  * engine. An empty list still reports one (blank) page.
  */
+export interface PagePlacement extends PaginateResult {
+  /**
+   * Rendered top of each page in the flow, in px: `pageTops[k]` is the sum of
+   * `max(usedOn(q), pageHeight)` for every earlier page — identical to
+   * `k * pageHeight` for documents with no oversized row, but pushed down past
+   * a row taller than a page. Break lines drawn at these offsets always sit ON
+   * a block boundary, so a region can never be visually cut by one.
+   */
+  pageTops: number[];
+}
+
+/** {@link paginateBlocks} plus the rendered top of every page. */
+export function placePages(blocks: PageBlock[], pageHeight: number): PagePlacement {
+  const result = paginateBlocks(blocks, pageHeight);
+  const usable = pageHeight > 0 ? pageHeight : Infinity;
+  const used = new Array<number>(result.pageCount).fill(0);
+  blocks.forEach((b, i) => {
+    used[result.pageOfBlock[i]] += b.height;
+  });
+  const pageTops: number[] = [0];
+  for (let k = 1; k < result.pageCount; k++) {
+    pageTops.push(pageTops[k - 1] + Math.max(used[k - 1], usable === Infinity ? 0 : usable));
+  }
+  return { ...result, pageTops };
+}
+
 export function paginateBlocks(blocks: PageBlock[], pageHeight: number): PaginateResult {
   // A non-positive page height would loop forever on the overflow rule; treat it
   // as "everything on one page" rather than throw into the render path.

@@ -6,6 +6,7 @@ import { ALL_SYMBOLS, SYMBOL_GROUPS, type SymbolEntry } from "@/lib/keymap";
 import { findRegion } from "@/lib/worksheet/flatten";
 import { insertIntoActiveField } from "../math-entry";
 import { useEditor } from "../state/editor-provider";
+import { insertTarget } from "../state/editor-reducer";
 
 /**
  * Insert-symbol dialog (Func §7.7) — a searchable, tabbed grid of every Greek
@@ -38,8 +39,7 @@ export function InsertSymbolDialog({ onClose }: { onClose: () => void }) {
       dispatch({
         type: "INSERT_REGION_WITH_SOURCE",
         source: sym.source,
-        anchorId: state.selectedId,
-        where: "below",
+        ...insertTarget(state),
       });
     }
   };

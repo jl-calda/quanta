@@ -47,6 +47,9 @@ export function TextRegionView({
         dispatch({ type: "END_EDIT" });
       }
     };
+    // Chromeless, in place — identical font, line-height, and first-glyph
+    // position to the committed paragraph/heading, so entering or leaving
+    // edit mode never shifts the document (the caret is the edit indicator).
     return (
       <textarea
         ref={ref}
@@ -59,19 +62,22 @@ export function TextRegionView({
         rows={Math.max(1, draft.split("\n").length)}
         placeholder="Write a note…  (⌘↵ to commit)"
         style={{
+          display: "block",
           width: "100%",
-          resize: "vertical",
+          resize: "none",
+          overflow: "hidden",
           font: region.heading
             ? (HEADING_STYLE[region.heading].font as string)
             : "13px var(--font-sans)",
           lineHeight: region.heading ? undefined : "var(--ws-text-leading)",
           color: "var(--text-primary)",
-          background: "var(--surface-raised)",
-          border: "1px solid var(--border-focus)",
-          boxShadow: "0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent)",
-          borderRadius: "var(--radius-sm)",
-          padding: "6px 8px",
+          background: "transparent",
+          border: "none",
+          borderRadius: 0,
+          padding: 0,
+          margin: 0,
           outline: "none",
+          caretColor: "var(--accent)",
         }}
       />
     );

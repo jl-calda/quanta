@@ -5,6 +5,7 @@ import { findRegion, flattenToRegionInputs, readingOrderIds } from "@/lib/worksh
 import {
   editorReducer,
   initEditorState,
+  insertTarget,
   type EditorState,
 } from "./editor-reducer";
 
@@ -119,6 +120,92 @@ describe("INSERT_REGION_WITH_SOURCE", () => {
     const inserted = cell.regions[1];
     expect(inserted.type === "math" && inserted.source).toBe("interp(vx, vy, x)");
     expect(s.content.rows[0].cells).toHaveLength(s.content.rows[0].columns);
+  });
+});
+
+describe("insertion point (crosshair) + marquee selection", () => {
+  const doc: WorksheetContent = {
+    version: 1,
+    rows: [
+      { id: "r1", columns: 1, cells: [{ regions: [{ id: "A", type: "math", indent: 0, source: "a := 1" }] }] },
+      { id: "r2", columns: 1, cells: [{ regions: [{ id: "B", type: "math", indent: 0, source: "b := 2" }] }] },
+    ],
+  };
+
+  it("SET_INSERTION_POINT clears selection and editing", () => {
+    let s = editorReducer(freshState(doc), { type: "SELECT", id: "A" });
+    s = editorReducer(s, { type: "SET_INSERTION_POINT", point: { anchorId: "A", where: "below" } });
+    expect(s.insertionPoint).toEqual({ anchorId: "A", where: "below" });
+    expect(s.selectedId).toBeNull();
+    expect(s.selectedIds).toEqual([]);
+  });
+
+  it("insertTarget prefers the crosshair, falls back to the selection", () => {
+    let s = editorReducer(freshState(doc), { type: "SELECT", id: "B" });
+    expect(insertTarget(s)).toEqual({ anchorId: "B", where: "below" });
+    s = editorReducer(s, { type: "SET_INSERTION_POINT", point: { anchorId: "A", where: "above" } });
+    expect(insertTarget(s)).toEqual({ anchorId: "A", where: "above" });
+  });
+
+  it("any content/selection change clears the crosshair (one-shot)", () => {
+    const armed = editorReducer(freshState(doc), {
+      type: "SET_INSERTION_POINT",
+      point: { anchorId: "A", where: "below" },
+    });
+    const afterInsert = editorReducer(armed, {
+      type: "INSERT_REGION_WITH_SOURCE",
+      source: "x",
+      ...insertTarget(armed),
+    });
+    expect(afterInsert.insertionPoint).toBeNull();
+    const afterSelect = editorReducer(armed, { type: "SELECT", id: "B" });
+    expect(afterSelect.insertionPoint).toBeNull();
+  });
+
+  it("SELECT_IDS sorts to reading order, drops unknowns, primary = last", () => {
+    const s = editorReducer(freshState(doc), { type: "SELECT_IDS", ids: ["B", "ghost", "A"] });
+    expect(s.selectedIds).toEqual(["A", "B"]);
+    expect(s.selectedId).toBe("B");
+    expect(s.saveState).not.toBe("unsaved"); // content-neutral
+    const cleared = editorReducer(s, { type: "SELECT_IDS", ids: [] });
+    expect(cleared.selectedIds).toEqual([]);
+    expect(cleared.selectedId).toBeNull();
+  });
+});
+
+describe("CONVERT_REGION (Space text detection) + quiet insert (Enter-above)", () => {
+  const doc: WorksheetContent = {
+    version: 1,
+    rows: [
+      { id: "r1", columns: 1, cells: [{ regions: [{ id: "A", type: "math", indent: 2, source: "Design" }] }] },
+    ],
+  };
+
+  it("swaps a math region to text in place, keeping id and indent", () => {
+    let s = editorReducer(freshState(doc), { type: "BEGIN_EDIT", id: "A" });
+    s = editorReducer(s, { type: "CONVERT_REGION", id: "A", to: "text", text: "Design " });
+    const region = findRegion(s.content, "A");
+    expect(region).toMatchObject({ id: "A", type: "text", text: "Design ", indent: 2 });
+    expect(s.editingId).toBe("A");
+    expect(s.saveState).toBe("unsaved");
+  });
+
+  it("is a no-op for a non-math region or unknown id", () => {
+    let s = freshState(doc);
+    s = editorReducer(s, { type: "CONVERT_REGION", id: "A", to: "text", text: "x" });
+    const again = editorReducer(s, { type: "CONVERT_REGION", id: "A", to: "text", text: "y" });
+    expect(again).toBe(s);
+    expect(editorReducer(s, { type: "CONVERT_REGION", id: "nope", to: "text", text: "" })).toBe(s);
+  });
+
+  it("quiet INSERT_REGION adds the row without stealing selection or editing", () => {
+    let s = editorReducer(freshState(doc), { type: "BEGIN_EDIT", id: "A" });
+    s = editorReducer(s, { type: "INSERT_REGION", regionType: "math", anchorId: "A", where: "above", quiet: true });
+    expect(s.editingId).toBe("A");
+    expect(s.selectedId).toBe("A");
+    const ids = s.content.rows[0].cells[0].regions.map((r) => r.id);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe("A"); // the blank line landed above
   });
 });
 

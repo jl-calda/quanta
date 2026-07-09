@@ -82,7 +82,37 @@ export interface MathFieldProps {
    * fields); solve-block constraints keep a literal `=`.
    */
   onEvaluate?: (source: string) => void;
+  /**
+   * Enter with the caret at the very start of a non-empty line — Word's
+   * "blank line above, caret stays". The field keeps editing; the caller
+   * inserts the line.
+   */
+  onEnterAbove?: () => void;
+  /**
+   * The line turned out to be prose — Space on an empty line, or after a
+   * single bare word (classic Mathcad). Receives the text the new text region
+   * starts with; the caller converts the region and editing continues there.
+   */
+  onConvertToText?: (text: string) => void;
 }
+
+/**
+ * Styles injected into each mathfield's OPEN shadow root: the app's math face
+ * (replacing MathLive's bundled serif) and metrics that keep the edit box the
+ * exact height of a committed line — editing must never shift the document.
+ */
+const FIELD_SHADOW_CSS = `
+  .ML__latex, .ML__text, .ML__cmr, .ML__mathit, .ML__mathbf, .ML__ams, .ML__sans-serif {
+    font-family: var(--font-math, inherit) !important;
+  }
+  .ML__mathit { font-style: italic; }
+  .ML__container {
+    min-height: 0 !important;
+    padding: 0 !important;
+    line-height: normal;
+  }
+  .ML__content { padding: 0 !important; }
+`;
 
 export function MathField({
   value,
@@ -95,11 +125,13 @@ export function MathField({
   onEnter,
   commitOnEscape,
   onEvaluate,
+  onEnterAbove,
+  onConvertToText,
 }: MathFieldProps) {
   const hostRef = useRef<HTMLSpanElement>(null);
   // Keep callbacks/value in a ref so the mount effect runs exactly once.
-  const cb = useRef({ onCommit, onCancel, onLatexChange, value, keymap, seedLatex, chromeless, onEnter, commitOnEscape, onEvaluate });
-  cb.current = { onCommit, onCancel, onLatexChange, value, keymap, seedLatex, chromeless, onEnter, commitOnEscape, onEvaluate };
+  const cb = useRef({ onCommit, onCancel, onLatexChange, value, keymap, seedLatex, chromeless, onEnter, commitOnEscape, onEvaluate, onEnterAbove, onConvertToText });
+  cb.current = { onCommit, onCancel, onLatexChange, value, keymap, seedLatex, chromeless, onEnter, commitOnEscape, onEvaluate, onEnterAbove, onConvertToText };
 
   useEffect(() => {
     let disposed = false;
@@ -123,6 +155,14 @@ export function MathField({
       // configured and seeded in the same tick, so nothing unstyled paints.
       mf.className = "ed-mathfield" + (cb.current.chromeless ? " ed-mathfield--inplace" : "");
       hostRef.current.appendChild(mf);
+
+      // Same face + same metrics as the committed line (zero-shift editing) —
+      // the shadow root is open, so the app's math font reaches the field.
+      if (mf.shadowRoot) {
+        const style = document.createElement("style");
+        style.textContent = FIELD_SHADOW_CSS;
+        mf.shadowRoot.appendChild(style);
+      }
 
       const opts = mathfieldOptionsFromKeymap(cb.current.keymap);
       mf.inlineShortcuts = { ...mf.inlineShortcuts, ...opts.inlineShortcuts };
@@ -171,11 +211,22 @@ export function MathField({
             if (cb.current.commitOnEscape && mf) cb.current.onCommit(latexToSource(mf.value));
             else cb.current.onCancel();
           } else if (e.key === "Enter" && cb.current.onEnter && mf) {
-            // Enter commits and advances to the next line — never a literal
-            // newline. Shift+Enter commits in place (no new region), so an
-            // engineer can finish a region without flowing on.
             e.preventDefault();
             e.stopPropagation();
+            // Word's Enter-at-line-start: a blank line opens ABOVE and the
+            // caret stays put (the field keeps editing — not terminal).
+            if (
+              !e.shiftKey &&
+              cb.current.onEnterAbove &&
+              mf.selectionIsCollapsed &&
+              mf.position === 0 &&
+              mf.value.trim() !== ""
+            ) {
+              cb.current.onEnterAbove();
+              return;
+            }
+            // Otherwise Enter commits and advances to the next line — never a
+            // literal newline. Shift+Enter commits in place (no new region).
             done = true;
             if (e.shiftKey) cb.current.onCommit(latexToSource(mf.value));
             else cb.current.onEnter(latexToSource(mf.value));
@@ -273,6 +324,26 @@ export function MathField({
             field.executeCommand(["insert", ".."]);
             return;
           case "expandSelection": {
+            // Text detection first (math is the default; prose reveals itself):
+            // Space on an EMPTY line, or right after a single bare word
+            // ("Design ", not "d:=…"), turns the line into a text region and
+            // typing continues there — the classic Mathcad conversion.
+            if (cb.current.onConvertToText) {
+              const content = latexToSource(field.value).trim();
+              // A "word" is 2+ plain letters with no math structure in the
+              // field's LaTeX — single letters stay variables, and Greek/units
+              // (\pi, \mathrm{mm}) are protected by their backslash commands.
+              const plainWord =
+                /^[A-Za-z]{2,}$/.test(content) &&
+                !/[\\^_{}]/.test(field.value) &&
+                field.position === field.lastOffset;
+              if (content === "" || plainWord) {
+                take();
+                done = true;
+                cb.current.onConvertToText(content === "" ? "" : content + " ");
+                return;
+              }
+            }
             // Space — the signature Mathcad key. With a caret inside a
             // subexpression it steps out (1/2␣+3 → ½+3; a unit typed after
             // exiting multiplies the whole fraction, as in Mathcad); at the

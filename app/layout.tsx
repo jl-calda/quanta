@@ -1,21 +1,14 @@
 import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
-import { STIX_Two_Text } from "next/font/google";
 import "./globals.css";
 import { readPreferences } from "@/lib/preferences/server";
 import { PreferencesProvider } from "@/lib/preferences/provider";
 import { ConditionalAppBar } from "@/components/conditional-app-bar";
 import { ConfirmProvider } from "@/components/shared/confirm-provider";
 
-// Rendered math notation — the product's voice (true textbook math glyphs).
-const stixTwoText = STIX_Two_Text({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  variable: "--font-stix",
-  display: "swap",
-});
+// Rendered math notation uses Fira Math (self-hosted @font-face in
+// tokens/typography.css, Geist fallback) — the STIX google import is retired.
 
 export const metadata: Metadata = {
   title: "Quanta",
@@ -33,7 +26,7 @@ export default async function RootLayout({
       lang="en"
       data-density={density}
       data-theme={theme}
-      className={`${GeistSans.variable} ${GeistMono.variable} ${stixTwoText.variable}`}
+      className={`${GeistSans.variable} ${GeistMono.variable}`}
       suppressHydrationWarning
     >
       <body>

@@ -41,3 +41,23 @@ export function flowAnchorAt(
   }
   return { anchorId: lastRegionId(rows[anchor]), where: "below" };
 }
+
+/**
+ * Where the crosshair insertion marker renders: the top-level row its anchor
+ * region lives in, and which edge of that row. Null anchor means append —
+ * after the last row. Null when there is nothing to attach to (no rows, or an
+ * anchor that is no longer in any row).
+ */
+export function insertionSlot(
+  point: { anchorId: string | null; where: "above" | "below" },
+  rows: Row[],
+): { rowIndex: number; edge: "above" | "below" } | null {
+  if (rows.length === 0) return null;
+  if (!point.anchorId) return { rowIndex: rows.length - 1, edge: "below" };
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].cells.some((c) => c.regions.some((r) => r.id === point.anchorId))) {
+      return { rowIndex: i, edge: point.where };
+    }
+  }
+  return null;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Row } from "@/lib/worksheet/content";
-import { flowAnchorAt, type BlockBand } from "./canvas-insert";
+import { flowAnchorAt, insertionSlot, type BlockBand } from "./canvas-insert";
 
 const row = (id: string, regionIds: string[][]): Row => ({
   id,
@@ -47,5 +47,25 @@ describe("flowAnchorAt", () => {
       anchorId: null,
       where: "below",
     });
+  });
+});
+
+describe("insertionSlot", () => {
+  it("resolves the anchor's row and edge", () => {
+    expect(insertionSlot({ anchorId: "A", where: "above" }, rows)).toEqual({ rowIndex: 0, edge: "above" });
+    expect(insertionSlot({ anchorId: "B", where: "below" }, rows)).toEqual({ rowIndex: 0, edge: "below" });
+    expect(insertionSlot({ anchorId: "D", where: "below" }, rows)).toEqual({ rowIndex: 1, edge: "below" });
+  });
+
+  it("null anchor appends after the last row", () => {
+    expect(insertionSlot({ anchorId: null, where: "below" }, rows)).toEqual({
+      rowIndex: 1,
+      edge: "below",
+    });
+  });
+
+  it("returns null with no rows or an unknown anchor", () => {
+    expect(insertionSlot({ anchorId: null, where: "below" }, [])).toBeNull();
+    expect(insertionSlot({ anchorId: "nope", where: "below" }, rows)).toBeNull();
   });
 });

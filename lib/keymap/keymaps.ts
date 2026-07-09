@@ -27,7 +27,7 @@ const selectionBindings: KeyBinding[] = [
 
 const regionBindings: KeyBinding[] = [
   { action: "startMathRegion", label: "Start a math region — just type", keys: ["A–Z"], group: "Regions", scope: "app" },
-  { action: "emptyRegionToText", label: "Convert an empty region to text", keys: ["Space"], group: "Regions", scope: "app" },
+  { action: "emptyRegionToText", label: "Make the line text — Space when empty or after a word", keys: ["Space"], group: "Regions", scope: "app" },
   { action: "newRegion", label: "New region below", keys: ["Mod", "+", "Enter"], group: "Regions", scope: "app" },
   { action: "deleteRegion", label: "Delete the selected region", keys: ["Mod", "+", "Del"], group: "Regions", scope: "app" },
   { action: "copyRegion", label: "Copy the selected region(s)", keys: ["Mod", "+", "C"], group: "Regions", scope: "app" },

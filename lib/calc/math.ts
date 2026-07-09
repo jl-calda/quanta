@@ -18,6 +18,17 @@ import { registerLibraryFunctions } from "./functions";
 
 export const math = create(all, {});
 
+// Structural/civil units Mathcad ships that mathjs lacks: ksi (steel stress),
+// plf / klf (line loads), psf / pcf (area / volume loads). Registered before
+// anything parses so `29000 ksi` or `1.2 klf * 10 ft` just work.
+math.createUnit({
+  ksi: "1000 psi",
+  plf: "1 lbf/ft",
+  klf: "1 kip/ft",
+  psf: "1 lbf/ft^2",
+  pcf: "1 lbf/ft^3",
+});
+
 // Unit-aware Mathcad-named linear algebra (eigenvalues, lsolve). Registered once,
 // here, so every module shares one configured instance. matrix.ts takes the
 // instance as an argument (no static import back to ./math) to stay cycle-free.

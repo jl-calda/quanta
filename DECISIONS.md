@@ -2406,3 +2406,63 @@ actions.
   results are quiet purple text; a conditional-formatting rule with a fill restores
   pill chrome. The symbolic (→) result chip got the same treatment via a `result`
   variant on `KatexMath`.
+- **Mathcad's US structural units registered on the engine** (`lib/calc/math.ts`):
+  `ksi` (1000 psi), `plf`/`klf` (lbf/ft, kip/ft line loads), `psf`/`pcf`
+  (lbf/ft², lbf/ft³) — mathjs lacks them, and the `ksi` unit shortcut already
+  uprighted a token that then failed to evaluate. USCS display now prefers `ksi`
+  for stress and `klf` for line loads; SI preferred gains `kN/m` because
+  `Unit.simplify()` picks from ALL registered units and would otherwise choose
+  `klf` for an SI line load. The new load units render upright via the keymap's
+  unit shortcuts.
+
+## Editor — canvas UX: zero-shift editing, crosshair + marquee, Word line semantics, clean pagination (Phase 2 refinement)
+
+- **Zero layout shift across selection AND editing (user's top priority).** Three layers:
+  the in-place mathfield lost every box property (`--inplace`: no border/padding,
+  19px face, `line-height: normal`; the shadow-injected sheet zeroes MathLive's
+  `.ML__container` padding/min-height); the editing/selected fills were removed
+  (`.region.is-editing` is chrome-free — the caret is the indicator; selection stays a
+  paint-only 1px hairline); and because KaTeX and MathLive strut the same content a few
+  px apart, `RegionItem` remembers its committed height and pins it as `min-height`
+  while editing — zero shift by construction. Text regions edit in a chromeless
+  textarea with the committed font/line-height. Verified: row tops byte-identical
+  across idle → click-edit → committed → arrow-select.
+- **Same face while editing — Fira Math.** `--font-math` is now `'Fira Math', <Geist>`;
+  the font is a drop-in (`public/fonts/fira-math/`, plain `@font-face`, README with the
+  OFL source) because the build environment's network policy blocks every distribution
+  host (GitHub releases/CTAN/jsdelivr probed; npm's mathjax-fira-font ships only MathJax's
+  chunked subsets). The mathfield's OPEN shadow root gets an injected stylesheet pointing
+  MathLive's text classes at `var(--font-math)` — edit and committed states share one face.
+  The unused STIX google import was removed from the root layout.
+- **Mathcad crosshair + marquee (user-chosen selection model).** New `insertionPoint`
+  editor state (a FLOW position — anchor + above/below, never free XY): clicking dead
+  canvas space places a blinking crosshair marker (zero-height slot, invisible to
+  measurement) instead of inserting; typing/`=`/⌘Enter/ribbon/palette/reference inserts
+  honor it via the pure `insertTarget(state)`; it is one-shot — an auto-clear wrapper in
+  `editorReducer` drops it on ANY content/selection/editing change, so no action has to
+  remember to. Dragging on dead space draws a selection rectangle (`MarqueeLayer` —
+  pointer events, 4px threshold, rAF-throttled, page-local layout coords so zoom/scroll
+  safe) that live-selects intersecting regions via new content-neutral `SELECT_IDS`
+  (reading-order sorted, area children de-nested by pure `marqueeHits`). Touch: tap =
+  crosshair, drag = scroll. Regions are full-row width, so clicking ON a line still
+  edits it (Word); the crosshair serves the true dead space below/between content.
+- **Word-like Enter.** Enter with the caret at the start of a non-empty line inserts a
+  blank line above and keeps the caret in place (`INSERT_REGION {quiet: true}` — no
+  selection/editing steal); at the end it commits-and-advances as before. Fully empty
+  math regions are now INERT blank lines (not "(empty)" errors — a named empty `x :=`
+  still errors) and render as a quiet line-height placeholder.
+- **Math by default, classic text detection.** Space on an empty line, or right after a
+  single bare word (2+ plain letters, no math structure in the LaTeX — Greek `\pi` and
+  upright units `\mathrm{mm}` are protected by their backslash, single letters stay
+  variables), converts the region to TEXT in place (new `CONVERT_REGION`, same id/indent)
+  and typing continues. Space inside a real expression keeps the expand/exit meaning.
+- **Page breaks can no longer cut a region.** Lines were drawn at fixed `k·pageH`, which
+  lands inside any row taller than a page and drifts every later line. New pure
+  `placePages` returns `pageTops` (rendered page starts — on block boundaries by
+  construction); `PageFrame` draws break lines there, only after real measurement, and
+  the ResizeObserver also watches each `[data-block]` (an offsetting grow/shrink pair is
+  invisible to a wrapper-only observer). The export paginator is untouched; an oversized
+  row owns one visibly taller page between two clean lines.
+- **Errored formulas keep their natural notation.** `MathError` renders the formula as
+  KaTeX 2D (dotted red rule + hover message) instead of demoting the line to raw mono
+  source (user report: a fraction became `(8/da)` after commit).
