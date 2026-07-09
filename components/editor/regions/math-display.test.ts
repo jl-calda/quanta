@@ -48,6 +48,17 @@ describe("resultEchoesDefinition", () => {
     expect(resultEchoesDefinition("g := 9.81 m/s^2", "9.81 m/s^2")).toBe(true);
   });
 
+  it("folds display prettifications — superscripts, ·, thousands grouping", () => {
+    expect(resultEchoesDefinition("A := 50 mm^2", "50 mm²")).toBe(true);
+    expect(resultEchoesDefinition("I := 833 mm^4", "833 mm⁴")).toBe(true);
+    expect(resultEchoesDefinition("M := 2 kN m", "2 kN·m")).toBe(true);
+    expect(resultEchoesDefinition("n := 1000000", "1,000,000")).toBe(true);
+  });
+
+  it("keeps a genuinely computed result that shares the unit", () => {
+    expect(resultEchoesDefinition("V := A*d", "1000 mm³")).toBe(false);
+  });
+
   it("keeps the result when the RHS is a real computation", () => {
     expect(resultEchoesDefinition("C := A+B", "4 mm")).toBe(false);
   });
