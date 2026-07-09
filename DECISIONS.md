@@ -2406,3 +2406,11 @@ actions.
   results are quiet purple text; a conditional-formatting rule with a fill restores
   pill chrome. The symbolic (→) result chip got the same treatment via a `result`
   variant on `KatexMath`.
+- **Mathcad's US structural units registered on the engine** (`lib/calc/math.ts`):
+  `ksi` (1000 psi), `plf`/`klf` (lbf/ft, kip/ft line loads), `psf`/`pcf`
+  (lbf/ft², lbf/ft³) — mathjs lacks them, and the `ksi` unit shortcut already
+  uprighted a token that then failed to evaluate. USCS display now prefers `ksi`
+  for stress and `klf` for line loads; SI preferred gains `kN/m` because
+  `Unit.simplify()` picks from ALL registered units and would otherwise choose
+  `klf` for an SI line load. The new load units render upright via the keymap's
+  unit shortcuts.

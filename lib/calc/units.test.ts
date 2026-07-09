@@ -62,6 +62,20 @@ describe("unit systems — display-only re-convert", () => {
     expect(label(toDisplayUnit(math.evaluate("50 mm"), undefined, USCS_SYSTEM))).toBe("in");
   });
 
+  it("USCS shows stress in ksi (the engine-registered structural unit)", () => {
+    const stress = toDisplayUnit(math.evaluate("200 MPa"), undefined, USCS_SYSTEM);
+    expect(label(stress)).toBe("ksi");
+    expect(isUnit(stress) && stress.toNumber("ksi")).toBeCloseTo(29.0, 1);
+  });
+
+  it("registers Mathcad's structural units (ksi, plf, klf, psf, pcf)", () => {
+    expect(math.evaluate("2 ksi").to("psi").toNumber("psi")).toBeCloseTo(2000);
+    expect(math.evaluate("1.2 klf * 10 ft").to("kip").toNumber("kip")).toBeCloseTo(12);
+    expect(math.evaluate("40 psf * 25 ft^2").to("lbf").toNumber("lbf")).toBeCloseTo(1000);
+    expect(math.evaluate("150 pcf * 2 ft^3").to("lbf").toNumber("lbf")).toBeCloseTo(300);
+    expect(math.evaluate("100 plf * 8 ft").to("lbf").toNumber("lbf")).toBeCloseTo(800);
+  });
+
   it("CGS shows force in dyn, length in cm", () => {
     expect(label(toDisplayUnit(math.evaluate("1 N"), undefined, CGS_SYSTEM))).toBe("dyn");
     expect(label(toDisplayUnit(math.evaluate("1 m"), undefined, CGS_SYSTEM))).toBe("cm");

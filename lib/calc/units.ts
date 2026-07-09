@@ -21,6 +21,7 @@ export const SI_SYSTEM: UnitSystem = {
     "kN",
     "MPa",
     "kN m",
+    "kN/m", // line load — owned here so simplify() can't pick a USCS unit
     "mm^2",
     "mm^3", // section modulus / volume
     "mm^4", // second moment of area
@@ -36,13 +37,14 @@ export const SI_SYSTEM: UnitSystem = {
 
 /**
  * US customary structural/mechanical display units, tried before falling back to
- * SI for any dimension USCS doesn't map. Force → kip, stress/pressure → psi,
- * moment → kip·ft, area → in², length → in/ft, mass → lbm. (mathjs has no `ksi`,
- * so structural stress shows in psi.) Display-only: stored values stay in base.
+ * SI for any dimension USCS doesn't map. Force → kip, stress/pressure → ksi
+ * (the structural steel convention; registered on the engine in ./math),
+ * moment → kip·ft, area → in², length → in/ft, mass → lbm. Display-only:
+ * stored values stay in base.
  */
 export const USCS_SYSTEM: UnitSystem = {
   id: "USCS",
-  preferred: ["kip", "psi", "kip ft", "in^2", "in^3", "in^4", "in", "ft", "lbf", "lbm", ...SI_SYSTEM.preferred],
+  preferred: ["kip", "ksi", "kip ft", "klf", "in^2", "in^3", "in^4", "in", "ft", "lbf", "lbm", ...SI_SYSTEM.preferred],
 };
 
 /**
