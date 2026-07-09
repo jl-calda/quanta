@@ -6,6 +6,7 @@ import { selectedRegionsInReadingOrder } from "./state/editor-reducer";
 import { findRegion } from "@/lib/worksheet/flatten";
 import { parseRegions, serializeRegions } from "@/lib/worksheet/clipboard";
 import { isCanvasTarget, printableSeed } from "./type-to-start";
+import { bufferPendingKey } from "./pending-keys";
 
 /**
  * Worksheet-level keyboard shortcuts (renders nothing). These are the `app`-scoped
@@ -82,6 +83,26 @@ export function EditorKeyboard() {
           t.tagName === "MATH-FIELD" ||
           !!t.closest?.("math-field"));
       if (inField) return;
+
+      // ---- Mount-gap buffering: a MATH region is editing but its field
+      // hasn't taken focus yet (type-to-start just dispatched). Printable keys
+      // landing on the canvas in that gap are buffered and replayed into the
+      // field when focus lands, so fast typists never lose characters 2..n.
+      // Math regions only — a text region's textarea never drains the queue. ----
+      if (
+        canEdit &&
+        state.editingId &&
+        !mod &&
+        !e.altKey &&
+        !e.isComposing &&
+        key.length === 1 &&
+        isCanvasTarget(t) &&
+        findRegion(state.content, state.editingId)?.type === "math"
+      ) {
+        e.preventDefault();
+        bufferPendingKey(key);
+        return;
+      }
 
       // ---- Canvas-only moves (focus not in a field) ----
       // `/` opens the keyboard-shortcuts reference (inside a field `/` is a fraction).

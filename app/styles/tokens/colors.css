@@ -47,7 +47,12 @@
   --text-muted:          var(--muted);
   --text-inverse:        #FCFCFA;
   --text-link:           var(--blueprint);
-  --text-math:           var(--ink);
+
+  /* Math ink (user-directed): variables/formulas in a near-black dark blue,
+     results in a near-black dark purple — quiet, no highlight fills. */
+  --math-ink-var:        #111D38;
+  --math-ink-result:     #241238;
+  --text-math:           var(--math-ink-var);
 
   --accent:              var(--blueprint);
   --accent-tint:         var(--blueprint-tint);
@@ -92,4 +97,8 @@
   --surface-hover:       #232831;
   --text-inverse:        #14171C;
   --accent-press:        #7DB0FF;
+
+  /* Math ink, lifted for the dark canvas (near-black reads as invisible). */
+  --math-ink-var:        #AFC4F2;
+  --math-ink-result:     #C9B2EE;
 }

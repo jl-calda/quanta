@@ -16,7 +16,8 @@
   /* ---- Families ---- */
   --font-sans:  var(--font-geist-sans), 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono:  var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SF Mono', 'Cascadia Code', monospace;
-  --font-math:  var(--font-stix), 'STIX Two Text', 'Cambria Math', 'STIX Two', Cambria, Georgia, serif;
+  /* Rendered math in the modern sans face (user-directed - replaces STIX). */
+  --font-math:  var(--font-geist-sans), 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* ---- Type scale (px) ---- */
   --text-11: 11px;   /* micro labels, table superscripts */

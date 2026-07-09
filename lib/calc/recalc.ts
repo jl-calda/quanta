@@ -21,6 +21,7 @@ import {
 } from "./graph";
 import { toDisplayUnit, SI_SYSTEM } from "./units";
 import { formatValue } from "./format";
+import { texWithNameSubscripts } from "./latex";
 import { buildSubstitutedTex } from "./show-steps";
 import { applyConditional } from "./conditional";
 import {
@@ -242,7 +243,9 @@ function isMathConstant(name: string): boolean {
  * ------------------------------------------------------------------ */
 
 function definitionTex(name: string | null, node: ParsedRegion["node"]): string {
-  const rhs = node ? node.toTex() : "";
+  // RHS symbol names get true subscripts too (`F\_t` → `F_{t}`), matching the
+  // defined name's treatment below.
+  const rhs = node ? texWithNameSubscripts(node.toTex()) : "";
   return name ? `${texName(name)} := ${rhs}` : rhs;
 }
 

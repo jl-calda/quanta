@@ -14,7 +14,7 @@ const operatorBindings: KeyBinding[] = [
   { action: "insertDerivative", label: "Insert derivative", keys: ["Ctrl", "+", "/"], group: "Operators & Greek", scope: "math" },
   { action: "insertPartial", label: "Insert partial derivative", keys: ["Ctrl", "+", "Shift", "+", "D"], group: "Operators & Greek", scope: "math" },
   { action: "insertLimit", label: "Insert limit", keys: ["Ctrl", "+", "L"], group: "Operators & Greek", scope: "math" },
-  { action: "insertRange", label: "Insert range variable", keys: [";"], group: "Operators & Greek", scope: "math" },
+  { action: "insertRange", label: "Insert range variable ( .. )", keys: [";"], group: "Operators & Greek", scope: "math", chord: ";" },
   { action: "insertMatrix", label: "Insert matrix", keys: ["Ctrl", "+", "M"], group: "Operators & Greek", scope: "math" },
 ];
 
@@ -68,15 +68,16 @@ const sharedBindings: KeyBinding[] = [
  */
 const mathcadMathEntry: KeyBinding[] = [
   { action: "insertAssign", label: "Make an assignment ( := )", keys: [":"], group: "Math entry", scope: "math", chord: ":" },
-  { action: "insertEvaluate", label: "Evaluate a result ( = )", keys: ["="], group: "Math entry", scope: "math" },
+  { action: "insertEvaluate", label: "Evaluate a result ( = )", keys: ["="], group: "Math entry", scope: "math", chord: "=" },
   { action: "insertFraction", label: "Stacked fraction", keys: ["/"], group: "Math entry", scope: "math" },
   { action: "insertSuperscript", label: "Superscript / exponent", keys: ["^"], group: "Math entry", scope: "math" },
   { action: "insertSubscript", label: "Subscript (index)", keys: ["_"], group: "Math entry", scope: "math" },
-  { action: "insertLiteralSubscript", label: "Literal subscript — type F.t for Fₜ", keys: ["."], group: "Math entry", scope: "math" },
+  { action: "insertLiteralSubscript", label: "Literal subscript — type F.t for Fₜ", keys: ["."], group: "Math entry", scope: "math", chord: "." },
   { action: "insertIndexSubscript", label: "Index subscript", keys: ["["], group: "Math entry", scope: "math" },
-  { action: "insertSqrt", label: "Square root", keys: ["\\"], group: "Math entry", scope: "math" },
-  { action: "insertAbs", label: "Absolute value", keys: ["|"], group: "Math entry", scope: "math" },
-  { action: "expandSelection", label: "Expand the selection up the expression", keys: ["Space"], group: "Math entry", scope: "math", signature: true },
+  { action: "insertSqrt", label: "Square root", keys: ["\\"], group: "Math entry", scope: "math", chord: "\\" },
+  { action: "insertAbs", label: "Absolute value", keys: ["|"], group: "Math entry", scope: "math", chord: "|" },
+  { action: "insertBoolEquals", label: "Equals in an expression ( = )", keys: ["Ctrl", "+", "="], group: "Math entry", scope: "math", chord: "Ctrl+=" },
+  { action: "expandSelection", label: "Expand the selection / exit the subexpression", keys: ["Space"], group: "Math entry", scope: "math", signature: true, chord: "Space" },
 ];
 
 const mathcadKeymap: Keymap = {
@@ -94,12 +95,13 @@ const mathcadKeymap: Keymap = {
  */
 const defaultMathEntry: KeyBinding[] = [
   { action: "insertAssign", label: "Make an assignment ( := )", keys: [":", "="], group: "Math entry", scope: "math", chord: ":=" },
-  { action: "insertEvaluate", label: "Evaluate a result ( = )", keys: ["="], group: "Math entry", scope: "math" },
+  { action: "insertEvaluate", label: "Evaluate a result ( = )", keys: ["="], group: "Math entry", scope: "math", chord: "=" },
   { action: "insertFraction", label: "Stacked fraction", keys: ["Ctrl", "+", "/"], group: "Math entry", scope: "math", chord: "Ctrl+/" },
   { action: "insertSuperscript", label: "Superscript / exponent", keys: ["^"], group: "Math entry", scope: "math" },
   { action: "insertSubscript", label: "Subscript (index)", keys: ["_"], group: "Math entry", scope: "math" },
   { action: "insertSqrt", label: "Square root", keys: ["Ctrl", "+", "R"], group: "Math entry", scope: "math", chord: "Ctrl+R" },
-  { action: "insertAbs", label: "Absolute value", keys: ["Ctrl", "+", "|"], group: "Math entry", scope: "math" },
+  { action: "insertAbs", label: "Absolute value", keys: ["Ctrl", "+", "|"], group: "Math entry", scope: "math", chord: "Ctrl+|" },
+  { action: "insertBoolEquals", label: "Equals in an expression ( = )", keys: ["Ctrl", "+", "="], group: "Math entry", scope: "math", chord: "Ctrl+=" },
 ];
 
 const defaultKeymap: Keymap = {

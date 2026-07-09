@@ -22,6 +22,8 @@ export const SI_SYSTEM: UnitSystem = {
     "MPa",
     "kN m",
     "mm^2",
+    "mm^3", // section modulus / volume
+    "mm^4", // second moment of area
     "mm",
     "m",
     "kg",
@@ -40,7 +42,7 @@ export const SI_SYSTEM: UnitSystem = {
  */
 export const USCS_SYSTEM: UnitSystem = {
   id: "USCS",
-  preferred: ["kip", "psi", "kip ft", "in^2", "in", "ft", "lbf", "lbm", ...SI_SYSTEM.preferred],
+  preferred: ["kip", "psi", "kip ft", "in^2", "in^3", "in^4", "in", "ft", "lbf", "lbm", ...SI_SYSTEM.preferred],
 };
 
 /**
@@ -49,7 +51,7 @@ export const USCS_SYSTEM: UnitSystem = {
  */
 export const CGS_SYSTEM: UnitSystem = {
   id: "CGS",
-  preferred: ["dyn", "erg", "cm", "g", ...SI_SYSTEM.preferred],
+  preferred: ["dyn", "erg", "cm^2", "cm^3", "cm^4", "cm", "g", ...SI_SYSTEM.preferred],
 };
 
 /** Worksheet-level unit-system selection, as persisted (lowercase). */
@@ -106,7 +108,21 @@ export function toDisplayUnit(
       return value.to(candidate);
     }
   }
-  return value;
+  // No preferred unit covers this dimension — collapse compound forms the way
+  // Mathcad does (`mm^2·mm` → `mm^3`, `rad/s` → `Hz`). `formatUnits()` renders
+  // the raw internal unit list, so without this a product echoes its factors.
+  return simplifyUnit(value);
+}
+
+/** mathjs `Unit.simplify()` behind a guard (typings omit it on some versions). */
+function simplifyUnit(value: Unit): Unit {
+  const simplify = (value as unknown as { simplify?: () => Unit }).simplify;
+  if (typeof simplify !== "function") return value;
+  try {
+    return simplify.call(value);
+  } catch {
+    return value;
+  }
 }
 
 /** Whether a unit value shares base dimensions with a candidate unit string. */

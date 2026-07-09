@@ -2345,3 +2345,64 @@ actions.
   solve block keeps its box) and CSS draws a muted "name := value" `::after` hint.
   `EmptyState`'s hint copy updated to "Start typing anywhere — or click to place the
   first region."
+
+## Editor — natural Mathcad typing: full shortcut set, `=`-gated results, unit simplification, math restyle (Phase 2 refinement)
+
+- **The advertised Mathcad entry keys are now real.** New pure `fieldInterceptFor`
+  (`lib/keymap/mathlive.ts`) resolves field keydowns against the active keymap's
+  chords; `MathField` dispatches in its capture handler: `\`→√, `|`→|·| (as
+  `\left|#0\right|`, wrapping a Space-selection), `;`→`..` range, `.`→literal
+  subscript only after a letter (decimal otherwise, via previous-atom check),
+  Ctrl+G→Greek transform of the previous letter (`lib/keymap/greek.ts`, the classic
+  Symbol-font map; `deleteBackward`+insert), and Ctrl+= for a literal `=` (new
+  `insertBoolEquals` binding, both profiles — Mathcad's boolean-equals chord).
+- **`=` evaluates (the Mathcad gate).** `DEFAULT_DISPLAY.result` is now FALSE: a
+  committed region shows no value until the user types `=`, which commits through a
+  new `onEvaluate` seam (`MathField`→`MathInput`→`MathEditor`) that also flips
+  `display.result` on via the existing `SET_REGION_PROP`. Enter/Esc/blur commits
+  leave the flag untouched; the inspector's Result toggle still works; legacy regions
+  that stored `result: true` keep showing. Existing solve-block fields keep a literal
+  `=` (no `onEnter` → no gate). A `:` immediately before the caret defers to the
+  Default profile's `:=` inline chord.
+- **Space — the signature expand/exit key.** Collapsed inside a subexpression it
+  steps out (`1/2␣+3` → ½+3; a unit typed after exiting multiplies the fraction,
+  Mathcad's own semantics); at top level it selects the expression BODY (everything
+  after the assignment atom — never the name); structure keys then wrap the
+  selection (`a+b␣/2` → (a+b)/2) while letters/digits/operators first collapse to
+  its end so `12␣kN` stays 12·kN (MathLive would replace the selection).
+  `moveAfterParent`'s return value is unreliable — applicability is detected by a
+  position diff.
+- **Assignment is a single `\coloneq` relation atom** (inline shortcut + `sourceToLatex`),
+  not literal `:`+`=` — MathLive's fraction heuristic doesn't stop at the char pair,
+  so `s:=F/A` used to swallow `s:=F` into the numerator. MathLive serializes the atom
+  as `\char"2254`, matched when locating the expression body.
+- **Mount-gap key buffer** (`components/editor/pending-keys.ts`): type-to-start's
+  characters 2..n can land before the field takes focus (async even after `focus()`);
+  `EditorKeyboard` buffers printables while a MATH region is editing with canvas
+  focus, and `MathField` replays them via `typedText` + `simulateKeystroke` (inline
+  shortcuts fire as if typed) — drained on mount AND on `focusin`. Verified clean at
+  60ms/char typing; a synthetic 10ms/char burst can still interleave (beyond human
+  speed, accepted).
+- **Unit display simplification (the `mm²·mm` bug).** `formatValue` renders
+  `Unit.formatUnits()` — the raw factor list — so compound products echoed their
+  factors. `toDisplayUnit` now falls back to a guarded `Unit.simplify()` when no
+  preferred unit matches, and the preferred lists gained `mm^3`/`mm^4` (SI),
+  `in^3`/`in^4` (USCS), `cm^2..cm^4` (CGS). Preferred matches run first, so a moment
+  stays `kN·m` (never `J`) and `kN/m` line loads survive.
+- **Abs round-trip fixed**: `\left|…\right|` ⇄ `abs(…)` in `lib/calc/latex.ts`
+  (mathjs's own `abs` toTex emits that exact form; it previously degraded to
+  unparseable `|x|`).
+- **RHS name subscripts**: new `texWithNameSubscripts` rewrites mathjs's escaped
+  underscores (`F\_t`) into true subscripts in every engine-generated TeX
+  (`definitionTex`, `evaluate`, `sourceToLatex`, `exprToLatex`) — an RHS `F_t` now
+  renders like its definition. Fraction operands are parenthesized only when
+  compound, so committed fractions stop showing defensive parens around bare tokens.
+- **Math restyle (user-directed — supersedes the DS defaults for these tokens).**
+  `--font-math` is now the Geist sans stack (replacing STIX serif; KaTeX text faces
+  overridden in `editor.css`, symbols keep KaTeX forms; MathLive's edit field keeps
+  its own shadow-DOM fonts). New `--math-ink-var` (near-black blue) / 
+  `--math-ink-result` (near-black purple) tokens with lifted dark-theme variants;
+  `--text-math` points at the variable ink. The result pill lost its highlight fill —
+  results are quiet purple text; a conditional-formatting rule with a fill restores
+  pill chrome. The symbolic (→) result chip got the same treatment via a `result`
+  variant on `KatexMath`.

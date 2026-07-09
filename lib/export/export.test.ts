@@ -26,7 +26,15 @@ function fixture(): WorksheetContent {
               { id: "h1", type: "text", text: "Design inputs", heading: 2, indent: 0 },
               { id: "m1", type: "math", source: "F_t := 14.5 kN", indent: 0, tag: "applied force" },
               { id: "m2", type: "math", source: "phi := 0.67", indent: 0 },
-              { id: "m3", type: "math", source: "N_Rd := phi * F_t", indent: 0 },
+              // `display.result` on: this region had `=` typed (results are
+              // gated off by default), so the export shows its value.
+              {
+                id: "m3",
+                type: "math",
+                source: "N_Rd := phi * F_t",
+                indent: 0,
+                display: { name: true, formula: true, substituted: false, result: true },
+              },
               {
                 id: "t1",
                 type: "table",
