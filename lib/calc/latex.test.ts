@@ -21,7 +21,7 @@ describe("looksLikeLatex", () => {
 
   it("pasted LaTeX round-trips to engine source via latexToSource", () => {
     expect(looksLikeLatex("\\frac{a}{b}")).toBe(true);
-    expect(latexToSource("\\frac{a}{b}")).toBe("((a)/(b))");
+    expect(latexToSource("\\frac{a}{b}")).toBe("(a/b)");
   });
 });
 
@@ -37,7 +37,7 @@ describe("latexToSource", () => {
   });
 
   it("turns a fraction into a parenthesised quotient", () => {
-    expect(latexToSource("\\frac{a}{b}")).toBe("((a)/(b))");
+    expect(latexToSource("\\frac{a}{b}")).toBe("(a/b)");
   });
 
   it("converts roots", () => {
@@ -68,6 +68,13 @@ describe("latexToSource", () => {
     expect(latexToSource("\\left(a+b\\right)\\cdot c")).toBe("(a+b)*c");
   });
 
+  it("reads \\left|…\\right| as absolute value", () => {
+    expect(latexToSource("\\left| x\\right|")).toBe("abs(x)");
+    expect(latexToSource("\\left|\\frac{a}{b}\\right|")).toBe("abs((a/b))");
+    // The exact form mathjs's own `abs` toTex emits round-trips.
+    expect(latexToSource(math.parse("abs(x - y)").toTex())).toBe("abs(x-y)");
+  });
+
   it("folds Greek commands onto mathjs symbol names", () => {
     expect(latexToSource("\\alpha\\cdot\\beta")).toBe("alpha*beta");
     expect(latexToSource("\\varphi")).toBe("phi");
@@ -76,7 +83,7 @@ describe("latexToSource", () => {
 
   it("converts a full Mathcad-style definition", () => {
     expect(latexToSource("N_{Rd}:=\\frac{w\\cdot L^{2}}{8}")).toBe(
-      "N_Rd:=((w*L^2)/(8))",
+      "N_Rd:=((w*L^2)/8)",
     );
   });
 
@@ -91,9 +98,11 @@ describe("sourceToLatex", () => {
     expect(sourceToLatex("a + b")).toBe(math.parse("a + b").toTex());
   });
 
-  it("rebuilds a `name := …` assignment MathLive can parse", () => {
+  it("rebuilds a `name := …` assignment as a \\coloneq relation atom", () => {
     const tex = sourceToLatex("N_Rd := 0.75 * A_s");
-    expect(tex.startsWith("N_{Rd} := ")).toBe(true);
+    expect(tex.startsWith("N_{Rd} \\coloneq ")).toBe(true);
+    // …and it round-trips back to the engine's `:=`.
+    expect(latexToSource(tex).replace(/\s+/g, "")).toBe("N_Rd:=0.75*A_s");
   });
 
   it("falls back to the raw source when the expression doesn't parse", () => {
@@ -102,6 +111,12 @@ describe("sourceToLatex", () => {
 
   it("returns empty for empty source", () => {
     expect(sourceToLatex("   ")).toBe("");
+  });
+
+  it("renders RHS symbol names with true subscripts (no escaped underscore)", () => {
+    const tex = sourceToLatex("s := F_t / A");
+    expect(tex).toContain("F_{t}");
+    expect(tex).not.toContain("\\_");
   });
 });
 
@@ -136,7 +151,7 @@ describe("normalizeSource LaTeX detection", () => {
   });
 
   it("converts input carrying LaTeX constructs (backslash / braces)", () => {
-    expect(normalizeSource("\\frac{a}{b}")).toBe("((a)/(b))");
+    expect(normalizeSource("\\frac{a}{b}")).toBe("(a/b)");
     expect(normalizeSource("x^{2}")).toBe("x^2");
   });
 });

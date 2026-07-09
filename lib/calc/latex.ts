@@ -34,9 +34,11 @@ const WRAPPERS = new Set([
   "mathtt", "mathnormal", "mathbb", "boldsymbol", "rm", "bf", "it",
 ]);
 
-/** A bare identifier/number needs no wrapping parens in a power or group. */
+/** A bare identifier/number needs no wrapping parens in a power or group.
+ *  `_` counts: `F_t` is one engine identifier, and parenthesizing it defeats
+ *  the subscript rendering of the committed notation. */
 function isSimpleToken(s: string): boolean {
-  return /^[A-Za-z0-9.]+$/.test(s);
+  return /^[A-Za-z0-9._]+$/.test(s);
 }
 
 function skipSpaces(s: string, i: number): number {
@@ -216,9 +218,16 @@ function convert(s: string): string {
       i += m[0].length;
 
       if (cmd === "frac" || cmd === "dfrac" || cmd === "tfrac") {
+        // Parenthesize only compound operands — extra parens around a bare
+        // number/identifier survive mathjs's `keep` mode and re-render as
+        // visible parentheses inside the committed fraction.
         const a = nextOperand(s, i);
         const b = nextOperand(s, a.next);
-        out += `((${convert(a.body)})/(${convert(b.body)}))`;
+        const num = convert(a.body);
+        const den = convert(b.body);
+        const wn = isSimpleToken(num) ? num : `(${num})`;
+        const wd = isSimpleToken(den) ? den : `(${den})`;
+        out += `(${wn}/${wd})`;
         i = b.next;
       } else if (cmd === "sqrt") {
         let idx = skipSpaces(s, i);
@@ -245,8 +254,26 @@ function convert(s: string): string {
         cmd === "Bigl" || cmd === "Bigr" || cmd === "biggl" || cmd === "biggr" ||
         cmd === "Biggl" || cmd === "Biggr"
       ) {
+        // `\left|…\right|` is absolute value (mathjs `abs()` — its own toTex
+        // emits exactly this form, and the field's `|` shortcut inserts it).
+        // Checked before the delimiter is dropped; other delimiters keep the
+        // existing pass-through.
+        if (cmd === "left") {
+          const d = skipSpaces(s, i);
+          if (s[d] === "|" || s.startsWith("\\vert", d) || s.startsWith("\\lvert", d)) {
+            const lr = readLeftRight(s, i - (cmd.length + 1));
+            if (lr) {
+              const inner = convert(lr.body).trim();
+              out += `abs(${inner})`;
+              i = lr.next;
+              continue;
+            }
+          }
+        }
         const idx = skipSpaces(s, i);
         if (s[idx] === ".") i = idx + 1; // \left. / \right. — drop the null delim
+      } else if (cmd === "vert" || cmd === "lvert" || cmd === "rvert") {
+        out += "|"; // bare bar delimiter — best effort (the field inserts \left|…\right|)
       } else if (cmd === "cdot" || cmd === "cdotp" || cmd === "times" || cmd === "ast") {
         out += "*";
       } else if (cmd === "div") {
@@ -359,6 +386,19 @@ function nameToLatex(name: string): string {
 }
 
 /**
+ * mathjs `toTex` escapes the underscores of symbol names (`F_t` → `F\_t`),
+ * which renders as a literal underscore. Rewrite them as true subscripts
+ * (`F_{t}`) everywhere in a TeX string — used on every engine-generated TeX
+ * (committed regions, editor seeds) so RHS symbols match the defined name.
+ */
+export function texWithNameSubscripts(tex: string): string {
+  return tex.replace(
+    /([A-Za-z][A-Za-z0-9]*)((?:\\_[A-Za-z0-9]+)+)/g,
+    (_m, base: string, subs: string) => `${base}_{${subs.replace(/\\_/g, "_").slice(1)}}`,
+  );
+}
+
+/**
  * Seed the 2D editor from an existing plain-text formula. We render the
  * right-hand side with mathjs `toTex` (the engine's own LaTeX) and rebuild the
  * `name := …` assignment as literal LaTeX MathLive can parse. Falls back to the
@@ -371,11 +411,13 @@ export function sourceToLatex(source: string): string {
   if (!expr.trim()) return trimmed; // half-typed (`x :=`) — seed verbatim
   let rhs: string;
   try {
-    rhs = math.parse(normalizeRanges(expr)).toTex();
+    rhs = texWithNameSubscripts(math.parse(normalizeRanges(expr)).toTex());
   } catch {
     return trimmed;
   }
-  return name ? `${nameToLatex(name)} := ${rhs}` : rhs;
+  // `\coloneq` (one relation atom), not literal `:`+`=` — see the keymap's
+  // insertAssign shortcut: MathLive's fraction heuristic must stop at it.
+  return name ? `${nameToLatex(name)} \\coloneq ${rhs}` : rhs;
 }
 
 /** Render a single expression to LaTeX (degrades to raw text on a parse error). */
@@ -383,7 +425,7 @@ export function exprToLatex(src: string): string {
   const t = src.trim();
   if (!t) return "";
   try {
-    return math.parse(normalizeRanges(t)).toTex();
+    return texWithNameSubscripts(math.parse(normalizeRanges(t)).toTex());
   } catch {
     return t;
   }

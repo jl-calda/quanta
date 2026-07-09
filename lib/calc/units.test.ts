@@ -31,6 +31,29 @@ describe("toDisplayUnit", () => {
   it("passes plain numbers through unchanged", () => {
     expect(toDisplayUnit(0.15, undefined, SI_SYSTEM)).toBe(0.15);
   });
+
+  it("collapses a compound product to the preferred volume (mm²·mm → mm³)", () => {
+    const v = math.evaluate("A*d", { A: math.evaluate("50 mm^2"), d: math.evaluate("20 mm") });
+    const display = toDisplayUnit(v, undefined, SI_SYSTEM);
+    expect(label(display)).toBe("mm^3");
+    expect(isUnit(display) && display.toNumber("mm^3")).toBeCloseTo(1000);
+  });
+
+  it("shows a second moment of area in mm^4", () => {
+    const inertia = math.evaluate("(10 mm)^4 / 12");
+    expect(label(toDisplayUnit(inertia, undefined, SI_SYSTEM))).toBe("mm^4");
+  });
+
+  it("keeps a moment as kN·m, never collapsing it to joules", () => {
+    const moment = math.evaluate("M", { M: math.evaluate("10 kN * 2 m") });
+    expect(label(toDisplayUnit(moment, undefined, SI_SYSTEM))).toBe("kN m");
+  });
+
+  it("simplifies an unmapped compound instead of echoing its factors", () => {
+    // A line load (kN/m) has no preferred entry — the simplify fallback keeps it clean.
+    const q = math.evaluate("F/L", { F: math.evaluate("10 kN"), L: math.evaluate("2 m") });
+    expect(label(toDisplayUnit(q, undefined, SI_SYSTEM))).toBe("kN / m");
+  });
 });
 
 describe("unit systems — display-only re-convert", () => {

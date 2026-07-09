@@ -426,12 +426,12 @@ describe("typed solve region", () => {
 });
 
 describe("newRegion", () => {
-  it("creates a math region with show-steps defaults", () => {
+  it("creates a math region with show-steps defaults (result gated off until `=`)", () => {
     const r = newRegion("math");
     expect(r.type).toBe("math");
     if (r.type === "math") {
       expect(r.source).toBe("");
-      expect(r.display).toMatchObject({ name: true, formula: true, result: true, substituted: false });
+      expect(r.display).toMatchObject({ name: true, formula: true, result: false, substituted: false });
     }
   });
 

@@ -2,8 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import type { MathfieldElement } from "mathlive";
-import { mathfieldOptionsFromKeymap, type Keymap } from "@/lib/keymap";
+import { fieldInterceptFor, greekForLatin, mathfieldOptionsFromKeymap, type Keymap } from "@/lib/keymap";
 import { latexToSource, looksLikeLatex, sourceToLatex } from "@/lib/calc";
+import { drainPendingKeys } from "./pending-keys";
 
 /**
  * MathField — the PRIMARY math-entry surface: MathLive's `<math-field>` web
@@ -74,6 +75,13 @@ export interface MathFieldProps {
    * block keeps Esc as cancel/discard.
    */
   commitOnEscape?: boolean;
+  /**
+   * `=` typed at the end of an expression — the Mathcad evaluate gesture. When
+   * set, the field commits through this instead of `onCommit`, so the caller
+   * can also turn the region's result display on. Requires `onEnter` (worksheet
+   * fields); solve-block constraints keep a literal `=`.
+   */
+  onEvaluate?: (source: string) => void;
 }
 
 export function MathField({
@@ -86,11 +94,12 @@ export function MathField({
   chromeless,
   onEnter,
   commitOnEscape,
+  onEvaluate,
 }: MathFieldProps) {
   const hostRef = useRef<HTMLSpanElement>(null);
   // Keep callbacks/value in a ref so the mount effect runs exactly once.
-  const cb = useRef({ onCommit, onCancel, onLatexChange, value, keymap, seedLatex, chromeless, onEnter, commitOnEscape });
-  cb.current = { onCommit, onCancel, onLatexChange, value, keymap, seedLatex, chromeless, onEnter, commitOnEscape };
+  const cb = useRef({ onCommit, onCancel, onLatexChange, value, keymap, seedLatex, chromeless, onEnter, commitOnEscape, onEvaluate });
+  cb.current = { onCommit, onCancel, onLatexChange, value, keymap, seedLatex, chromeless, onEnter, commitOnEscape, onEvaluate };
 
   useEffect(() => {
     let disposed = false;
@@ -100,6 +109,14 @@ export function MathField({
     loadMathlive().then(({ MathfieldElement }) => {
       if (disposed || !hostRef.current) return;
       mf = new MathfieldElement();
+
+      // True while the selection was grown by the Space (expand-selection)
+      // key. Mathcad semantics: the next typed key treats that selection as
+      // its LEFT OPERAND — structure keys (`/ ^ | \`) wrap it natively, and
+      // anything else first collapses the caret to the selection's end so the
+      // keystroke appends (implicit multiply: `12␣kN` → 12·kN) instead of
+      // replacing the selection, which is what MathLive would do.
+      let spaceSel = false;
 
       // Mount FIRST — MathLive 0.110's `inlineShortcuts`/`keybindings` getters
       // throw ("Mathfield not mounted") on a disconnected element. The field is
@@ -162,10 +179,132 @@ export function MathField({
             done = true;
             if (e.shiftKey) cb.current.onCommit(latexToSource(mf.value));
             else cb.current.onEnter(latexToSource(mf.value));
+          } else if (!e.isComposing && mf) {
+            // A Space-grown selection acts as the next keystroke's left
+            // operand (see spaceSel above): wrap keys keep the selection for
+            // their `#0` slot; every other printable collapses to its end.
+            if (spaceSel && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) {
+              if (!"/^|\\".includes(e.key)) {
+                mf.position = mf.selection?.ranges?.[0]?.[1] ?? mf.lastOffset;
+              }
+              spaceSel = false;
+            }
+            handleFieldIntercept(e, mf);
           }
         },
         { capture: true },
       );
+
+      // Select the expression body — everything after the assignment when
+      // present (a `\coloneq` atom, or a legacy literal `:`+`=` pair), else
+      // the whole content. The Space key's top-level target: never the name.
+      const selectExpression = (field: MathfieldElement) => {
+        const last = field.lastOffset;
+        let start = 0;
+        for (let i = 0; i < last; i++) {
+          const atom = field.getValue(i, i + 1, "latex").trim();
+          // MathLive serializes the ≔ atom as \coloneq or \char"2254; it can
+          // span several offsets whose interior slices are empty — skip them.
+          if (atom === "\\coloneq" || atom === "\\coloneqq" || atom.startsWith('\\char"2254')) {
+            start = i + 1;
+            while (start < last && field.getValue(start, start + 1, "latex").trim() === "") start++;
+            break;
+          }
+          if (atom === ":" && i < last - 1 && field.getValue(i + 1, i + 2, "latex").trim() === "=") {
+            start = i + 2;
+            break;
+          }
+        }
+        field.selection = { ranges: [[start, last]], direction: "forward" };
+      };
+
+      // The Mathcad entry moves MathLive can't express as inline shortcuts —
+      // resolved through the keymap so each profile keeps its own chords.
+      const handleFieldIntercept = (e: KeyboardEvent, field: MathfieldElement) => {
+        const action = fieldInterceptFor(cb.current.keymap, e);
+        if (!action) return;
+        const take = () => {
+          e.preventDefault();
+          e.stopPropagation();
+        };
+        const prevAtom = () => (field.position > 0 ? field.getValue(field.position - 1, field.position, "latex").trim() : "");
+
+        switch (action) {
+          case "insertLiteralSubscript": {
+            // `.` after a name opens a literal subscript (F.t → Fₜ); after a
+            // digit or anything else it stays MathLive's decimal point.
+            if (!/^(\\[a-zA-Z]+|[A-Za-z])$/.test(prevAtom())) return;
+            take();
+            field.executeCommand(["insert", "_{#0}"]);
+            return;
+          }
+          case "insertEvaluate": {
+            // `=` shows the result — commit the region in place (the committed
+            // view appends `= value`), through onEvaluate when provided so the
+            // region's result display turns on. Solve-block constraint fields
+            // have no onEnter and keep a literal `=`. A `:` right before the
+            // caret means the user is typing the Default keymap's `:=` chord —
+            // let MathLive's inline shortcut consume the `=`.
+            if (!cb.current.onEnter) return;
+            const prev = prevAtom();
+            if (prev === ":" || prev === "\\colon") return;
+            take();
+            done = true;
+            const source = latexToSource(field.value);
+            if (cb.current.onEvaluate) cb.current.onEvaluate(source);
+            else cb.current.onCommit(source);
+            return;
+          }
+          case "insertBoolEquals":
+            take();
+            field.executeCommand(["insert", "="]);
+            return;
+          case "insertSqrt":
+            take();
+            field.executeCommand(["insert", "\\sqrt{#0}"]);
+            return;
+          case "insertAbs":
+            take();
+            field.executeCommand(["insert", "\\left|#0\\right|"]);
+            return;
+          case "insertRange":
+            // `;` → the Mathcad range operator (`1;10` reads 1..10).
+            take();
+            field.executeCommand(["insert", ".."]);
+            return;
+          case "expandSelection": {
+            // Space — the signature Mathcad key. With a caret inside a
+            // subexpression it steps out (1/2␣+3 → ½+3; a unit typed after
+            // exiting multiplies the whole fraction, as in Mathcad); at the
+            // top level it selects the expression body so the next key wraps
+            // or appends to it (a+b␣/2 → (a+b)/2, 12␣kN → 12 kN).
+            // `moveAfterParent`'s return value is unreliable — a position diff
+            // is the real applicability signal.
+            take();
+            if (field.selectionIsCollapsed) {
+              const before = field.position;
+              field.executeCommand("moveAfterParent");
+              if (field.position !== before) return; // exited the subexpression
+            }
+            selectExpression(field);
+            spaceSel = true;
+            return;
+          }
+          case "insertGreek": {
+            // Ctrl+G transforms the letter before the caret into its Greek
+            // counterpart (p → π, W → Ω), the Mathcad move. No match → no-op
+            // (still swallowed; the browser would otherwise open find-next).
+            take();
+            const prev = prevAtom();
+            const greek = /^[A-Za-z]$/.test(prev) ? greekForLatin(prev) : null;
+            if (greek) {
+              field.executeCommand("deleteBackward");
+              field.executeCommand(["insert", greek]);
+            }
+            return;
+          }
+        }
+      };
       // LaTeX paste — deterministic, not reliant on MathLive's format sniffing.
       // When the clipboard holds LaTeX (`\frac{a}{b}`, `x^{2}`), insert it as
       // LaTeX so it renders as 2D notation; otherwise let MathLive handle the
@@ -179,7 +318,23 @@ export function MathField({
       });
 
       syncEmpty();
+      // Replay keys typed during the mount gap (see pending-keys.ts) as
+      // synthetic keystrokes, so inline shortcuts fire as if typed live.
+      // MathLive takes focus asynchronously after `focus()`, so keys can be
+      // buffered even after the mount-time drain — drain again whenever focus
+      // actually lands (the buffering stops at that instant: focused-field
+      // keydowns hit the field directly).
+      const replayPending = () => {
+        if (!mf) return;
+        const pending = drainPendingKeys();
+        if (pending) {
+          mf.executeCommand(["typedText", pending, { focus: true, feedback: false, simulateKeystroke: true }]);
+          syncEmpty();
+        }
+      };
+      mf.addEventListener("focusin", replayPending);
       mf.focus();
+      replayPending();
     });
 
     return () => {

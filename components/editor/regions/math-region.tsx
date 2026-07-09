@@ -88,18 +88,10 @@ function MathSymbolic({
   // chip in the app's voice, or the export-matching placeholder.
   let resultNode: React.ReactNode;
   if (fresh) {
+    // Quiet result ink, matching the numeric result treatment (no fill).
     resultNode = (
-      <span
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          padding: "1px 8px",
-          borderRadius: "var(--radius-sm)",
-          background: "var(--accent-tint)",
-          color: "var(--accent)",
-        }}
-      >
-        <KatexMath tex={cache!.tex} size={18} />
+      <span style={{ display: "inline-flex", alignItems: "center" }}>
+        <KatexMath tex={cache!.tex} size={18} result />
       </span>
     );
   } else if (status?.state === "computing") {
@@ -184,9 +176,11 @@ function MathCommitted({
   const stale = result?.status === "stale";
   const style = result?.style;
 
+  // Results render as quiet near-black purple text — no highlight fill. A
+  // conditional-formatting rule that sets a colour/fill still gets its pill.
   const tone = {
-    fg: style?.color ?? "var(--accent)",
-    bg: style?.fill ?? "var(--accent-tint)",
+    fg: style?.color ?? "var(--math-ink-result)",
+    bg: style?.fill ?? null,
   };
 
   const formula =
@@ -263,9 +257,9 @@ function MathCommitted({
   );
 }
 
-/** The highlighted result chip: magnitude in the math face, the unit as a
- *  distinct smaller upright sans token (Mockup 6.1 `ResUnit`), pill tone from
- *  conditional formatting. */
+/** The result: magnitude in the math face, the unit as a distinct smaller
+ *  upright token. Quiet by default (near-black purple, no fill); a
+ *  conditional-formatting rule with a fill restores the pill chrome. */
 function ResultPill({
   formatted,
   value,
@@ -273,7 +267,7 @@ function ResultPill({
 }: {
   formatted: string;
   value: unknown;
-  tone: { fg: string; bg: string };
+  tone: { fg: string; bg: string | null };
 }) {
   const { magnitude, unit } = splitResultUnit(formatted, value);
   return (
@@ -282,9 +276,9 @@ function ResultPill({
         display: "inline-flex",
         alignItems: "baseline",
         gap: "0.18em",
-        padding: "1px 8px",
-        borderRadius: "var(--radius-sm)",
-        background: tone.bg,
+        ...(tone.bg
+          ? { padding: "1px 8px", borderRadius: "var(--radius-sm)", background: tone.bg }
+          : null),
         color: tone.fg,
         fontFamily: "var(--font-math)",
         fontSize: 18,
@@ -372,7 +366,19 @@ function MathEditor({
   // field edits in place where the committed notation sat).
   const advance = (source: string) => dispatch({ type: "EDIT_AND_ADVANCE", id: region.id, source });
 
-  return <MathInput value={region.source} keymap={keymap} onCommit={commit} onEnter={advance} />;
+  // `=` — the Mathcad evaluate gesture: commit AND turn the result display on
+  // (results are gated off by default; only `expr =` shows a value).
+  const evaluate = (source: string) => {
+    if (source !== region.source) dispatch({ type: "EDIT_SOURCE", id: region.id, source });
+    dispatch({
+      type: "SET_REGION_PROP",
+      id: region.id,
+      patch: { display: { ...DEFAULT_DISPLAY, ...(region.display ?? {}), result: true } },
+    });
+    dispatch({ type: "END_EDIT" });
+  };
+
+  return <MathInput value={region.source} keymap={keymap} onCommit={commit} onEnter={advance} onEvaluate={evaluate} />;
 }
 
 /* ------------------------------------------------------------------ *

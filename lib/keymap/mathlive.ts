@@ -63,9 +63,6 @@ function commandForAction(action: string): MathfieldKeybinding["command"] | null
       return ["insert", "\\frac{#@}{#?}"];
     case "insertSqrt":
       return ["insert", "\\sqrt{#0}"];
-    case "insertGreek":
-      // Switch to LaTeX command mode so the next typed name becomes a symbol.
-      return ["switchMode", "latex"];
     case "insertSummation":
       return ["insert", OPERATOR_TEMPLATES.summation.latex];
     case "insertProduct":
@@ -77,6 +74,68 @@ function commandForAction(action: string): MathfieldKeybinding["command"] | null
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * Field keydown intercepts — the Mathcad entry moves MathLive can't express
+ * as inline shortcuts or keybindings (context-dependent `.`; `=` that commits;
+ * Ctrl+G transforming the previous letter). The editor's MathField resolves
+ * each keydown through `fieldInterceptFor` and dispatches the action itself,
+ * so the keymap stays the single source of truth for what each key does.
+ * ------------------------------------------------------------------ */
+
+/** Actions the MathField dispatches from raw keydowns (not MathLive bindings). */
+export type FieldInterceptAction =
+  | "insertSqrt"
+  | "insertAbs"
+  | "insertRange"
+  | "insertLiteralSubscript"
+  | "insertBoolEquals"
+  | "insertEvaluate"
+  | "expandSelection"
+  | "insertGreek";
+
+const INTERCEPTABLE = new Set<FieldInterceptAction>([
+  "insertSqrt",
+  "insertAbs",
+  "insertRange",
+  "insertLiteralSubscript",
+  "insertBoolEquals",
+  "insertEvaluate",
+  "expandSelection",
+  "insertGreek",
+]);
+
+/** The keystroke fields the intercept resolver decides on. */
+export interface FieldKeyEvent {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+}
+
+/** Normalize a keydown to the keymap's chord notation (`"\\"`, `"Space"`, `"Ctrl+G"`). */
+function chordOf(e: FieldKeyEvent): string | null {
+  if (e.metaKey || e.altKey) return null;
+  if (e.ctrlKey) return e.key.length === 1 ? `Ctrl+${e.key.toUpperCase()}` : null;
+  if (e.key === " ") return "Space";
+  return e.key.length === 1 ? e.key : null;
+}
+
+/**
+ * The intercept action a field keydown maps to under `keymap`, or `null` when
+ * the key belongs to MathLive (typed text, native `/`/`^`/`_`, inline
+ * shortcuts). Pure — the caller applies any context (caret position, solve
+ * block vs worksheet) before acting.
+ */
+export function fieldInterceptFor(keymap: Keymap, e: FieldKeyEvent): FieldInterceptAction | null {
+  const chord = chordOf(e);
+  if (!chord) return null;
+  for (const b of keymap.bindings) {
+    if (b.scope !== "math" || b.chord !== chord) continue;
+    if (INTERCEPTABLE.has(b.action as FieldInterceptAction)) return b.action as FieldInterceptAction;
+  }
+  return null;
+}
+
 export function mathfieldOptionsFromKeymap(keymap: Keymap): MathfieldKeymapConfig {
   const inlineShortcuts: Record<string, string> = { ...UNIT_SHORTCUTS };
   const keybindings: MathfieldKeybinding[] = [];
@@ -84,8 +143,11 @@ export function mathfieldOptionsFromKeymap(keymap: Keymap): MathfieldKeymapConfi
   for (const b of keymap.bindings) {
     if (b.scope !== "math" || !b.chord) continue; // app accelerators / native keys
     if (b.action === "insertAssign") {
-      // `:` (Mathcad) or `:=` (Default) → the assignment glyphs.
-      inlineShortcuts[b.chord] = ":=";
+      // `:` (Mathcad) or `:=` (Default) → the assignment as a SINGLE \coloneq
+      // relation atom. Literal `:`+`=` characters are not a relation boundary
+      // to MathLive's fraction heuristic, so a later `/` would swallow the
+      // assigned name into its numerator (`s:=F/A` → \frac{s:=F}{A}).
+      inlineShortcuts[b.chord] = "\\coloneq";
       continue;
     }
     const key = toMathliveKey(b.chord);

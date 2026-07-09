@@ -24,11 +24,13 @@ export interface MathInputProps {
   onCommit: (source: string) => void;
   /** Enter — commit and advance to the next line. Optional. */
   onEnter?: (source: string) => void;
+  /** `=` — the Mathcad evaluate gesture: commit AND show the result. Optional. */
+  onEvaluate?: (source: string) => void;
   /** Live source as it changes (e.g. for an external preview). Optional. */
   onChange?: (source: string) => void;
 }
 
-export function MathInput({ value, keymap, onCommit, onEnter, onChange }: MathInputProps) {
+export function MathInput({ value, keymap, onCommit, onEnter, onEvaluate, onChange }: MathInputProps) {
   return (
     <MathField
       value={value}
@@ -37,6 +39,7 @@ export function MathInput({ value, keymap, onCommit, onEnter, onChange }: MathIn
       commitOnEscape
       onCommit={onCommit}
       onEnter={onEnter}
+      onEvaluate={onEvaluate}
       onLatexChange={onChange ? (latex) => onChange(latexToSource(latex)) : undefined}
       // Esc commits via `commitOnEscape`; onCancel is required by MathField but
       // unused on this path — fall back to committing the seed value.

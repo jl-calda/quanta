@@ -7,6 +7,7 @@
  */
 import { math } from "./math";
 import { normalizeRanges } from "./parse";
+import { texWithNameSubscripts } from "./latex";
 import { classifyThrow } from "./errors";
 import { toDisplayUnit, SI_SYSTEM } from "./units";
 import { formatValue } from "./format";
@@ -24,7 +25,7 @@ export function evaluate(
   let tex = expression;
   try {
     const node = math.parse(normalizeRanges(expression));
-    tex = node.toTex();
+    tex = texWithNameSubscripts(node.toTex());
     const value = node.evaluate();
     const display = toDisplayUnit(
       value,

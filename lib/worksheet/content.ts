@@ -54,12 +54,17 @@ const displayFlagsSchema = z.object({
   result: z.boolean(),
 });
 
-/** Show-steps default: name, formula, and result on; substituted off. */
+/**
+ * Show-steps default: name and formula on; substituted off; result OFF — a
+ * region only displays its value once the user types `=` (the Mathcad gate).
+ * Evaluation still runs (dependencies, plots, checks); only the display is
+ * gated. Typing `=` in the field flips this flag on for that region.
+ */
 export const DEFAULT_DISPLAY: DisplayFlags = {
   name: true,
   formula: true,
   substituted: false,
-  result: true,
+  result: false,
 };
 
 /* ------------------------------------------------------------------ *

@@ -18,9 +18,11 @@ export interface KatexMathProps {
   size?: number;
   /** Render in the muted ink (e.g. the show-steps "substituted" line). */
   muted?: boolean;
+  /** Render in the result ink (near-black purple) — for computed values. */
+  result?: boolean;
 }
 
-export function KatexMath({ tex, display = false, size, muted = false }: KatexMathProps) {
+export function KatexMath({ tex, display = false, size, muted = false, result = false }: KatexMathProps) {
   const html = useMemo(() => {
     try {
       return katex.renderToString(tex, {
@@ -44,7 +46,7 @@ export function KatexMath({ tex, display = false, size, muted = false }: KatexMa
 
   return (
     <span
-      className={muted ? "ed-katex is-muted" : "ed-katex"}
+      className={"ed-katex" + (muted ? " is-muted" : "") + (result ? " is-result" : "")}
       style={size ? { fontSize: size } : undefined}
       dangerouslySetInnerHTML={{ __html: html }}
     />

@@ -17,9 +17,13 @@ export {
 export { applyColonAssign, type EntryEdit } from "./transform";
 export {
   mathfieldOptionsFromKeymap,
+  fieldInterceptFor,
   type MathfieldKeymapConfig,
   type MathfieldKeybinding,
+  type FieldInterceptAction,
+  type FieldKeyEvent,
 } from "./mathlive";
+export { greekForLatin } from "./greek";
 export {
   detectPlatform,
   formatKeyToken,

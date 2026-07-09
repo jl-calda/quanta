@@ -260,15 +260,36 @@ input[type="range"].q-slider:focus-visible {
   outline-offset: 2px;
 }
 
-/* ---- KaTeX: inherit the ink colour; the bundled math font carries the look ---- */
+/* ---- KaTeX: math ink + the app's sans math face (user-directed — replaces
+   KaTeX's bundled serif). Glyph metrics come from KaTeX's layout, so only the
+   text faces are overridden; symbols/operators keep their KaTeX forms. ---- */
 .ed-katex .katex {
   color: var(--text-math);
   font-size: 1em;
+}
+.ed-katex .katex,
+.ed-katex .katex .mathnormal,
+.ed-katex .katex .mathit,
+.ed-katex .katex .mathrm,
+.ed-katex .katex .mathbf,
+.ed-katex .katex .textrm {
+  font-family: var(--font-math);
+}
+.ed-katex .katex .mathnormal,
+.ed-katex .katex .mathit {
+  font-style: italic;
+}
+.ed-katex .katex .mathbf {
+  font-weight: 600;
 }
 /* Show-steps "substituted" line renders muted (the rule above pins the colour,
    so a muted variant must override at the same specificity). */
 .ed-katex.is-muted .katex {
   color: var(--text-muted);
+}
+/* Computed values render in the result ink (near-black purple). */
+.ed-katex.is-result .katex {
+  color: var(--math-ink-result);
 }
 
 /* ---- MathLive 2D entry field (primary math entry) ---- */
