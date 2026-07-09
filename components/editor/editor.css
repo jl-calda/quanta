@@ -81,9 +81,9 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .region.is-editing {
-  /* Low-chrome active indicator — a faint tint, no boxed border/glow. Editing
-     happens in place; the thin blinking caret marks the edit point. */
-  background: color-mix(in srgb, var(--accent-tint) 35%, transparent);
+  /* No chrome at all — editing happens in place and the blinking caret is the
+     only indicator (Word-calm; zero paint difference beyond the caret). */
+  background: transparent;
 }
 .region.is-error:hover {
   background: color-mix(in srgb, var(--status-error-bg) 55%, transparent);
@@ -323,15 +323,19 @@ input[type="range"].q-slider:focus-visible {
   --selection-background-color: var(--accent-tint);
   --caret-color: var(--accent);
 }
-/* In-place variant — drops the boxed border/glow so the field reads as a thin
-   blinking caret in the worksheet flow (Mathcad/BlockPad). The accent caret and
-   selection colours stay so the edit point is always visible. */
+/* In-place variant — zero-shift editing: the field's box must be metrically
+   identical to the committed line (19px face, no border/padding to compensate),
+   so entering or leaving edit mode never moves any other line. The accent caret
+   and selection colours stay so the edit point is always visible. */
 .ed-mathfield.ed-mathfield--inplace {
-  min-width: 80px;
+  min-width: 24px;
+  font-size: 19px;
+  line-height: normal; /* the field's box = its glyphs, same as committed KaTeX */
   background: transparent;
-  border: 1px solid transparent;
+  border: none;
   box-shadow: none;
-  padding: 0 2px;
+  padding: 0;
+  border-radius: 0;
 }
 .ed-mathfield:focus,
 .ed-mathfield:focus-within {
@@ -342,6 +346,65 @@ input[type="range"].q-slider:focus-visible {
 .ed-mathfield::part(virtual-keyboard-toggle),
 .ed-mathfield::part(menu-toggle) {
   display: none;
+}
+
+/* ---- Marquee selection + crosshair insertion marker (Mathcad model) ---- */
+.ed-marquee {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: var(--radius-sm);
+}
+.ed-crosshair-slot {
+  position: relative;
+  height: 0;
+  overflow: visible; /* zero layout impact — invisible to row measurement */
+}
+.ed-crosshair-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 0;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.ed-crosshair {
+  position: absolute;
+  left: -18px;
+  top: 0;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+  animation: q-caret-blink 1.1s step-end infinite;
+}
+.ed-crosshair::before,
+.ed-crosshair::after {
+  content: "";
+  position: absolute;
+  background: currentColor;
+}
+.ed-crosshair::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  transform: translateX(-50%);
+}
+.ed-crosshair::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  transform: translateY(-50%);
+}
+@keyframes q-caret-blink {
+  50% { opacity: 0.15; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ed-crosshair { animation: none; }
 }
 
 /* The editor owns its own full-bleed scroll regions; keep the body from

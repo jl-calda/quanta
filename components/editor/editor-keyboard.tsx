@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useEditor } from "./state/editor-provider";
-import { selectedRegionsInReadingOrder } from "./state/editor-reducer";
+import { insertTarget, selectedRegionsInReadingOrder } from "./state/editor-reducer";
 import { findRegion } from "@/lib/worksheet/flatten";
 import { parseRegions, serializeRegions } from "@/lib/worksheet/clipboard";
 import { isCanvasTarget, printableSeed } from "./type-to-start";
@@ -67,7 +67,7 @@ export function EditorKeyboard() {
       if (mod && key === "Enter" && canEdit) {
         e.preventDefault();
         if (state.editingId) dispatch({ type: "END_EDIT" });
-        dispatch({ type: "INSERT_REGION", regionType: "math", anchorId: state.selectedId, where: "below" });
+        dispatch({ type: "INSERT_REGION", regionType: "math", ...insertTarget(state) });
         return;
       }
 
@@ -152,6 +152,11 @@ export function EditorKeyboard() {
 
       const hasSelection = state.selectedIds.length > 0;
 
+      if (key === "Escape" && state.insertionPoint) {
+        e.preventDefault();
+        dispatch({ type: "SET_INSERTION_POINT", point: null });
+        return;
+      }
       if (key === "Escape" && hasSelection) {
         e.preventDefault();
         dispatch({ type: "SELECT", id: null });
@@ -208,7 +213,7 @@ export function EditorKeyboard() {
       }
       if (key === "=" && canEdit && !state.editingId) {
         e.preventDefault();
-        dispatch({ type: "INSERT_REGION", regionType: "math", anchorId: state.selectedId, where: "below" });
+        dispatch({ type: "INSERT_REGION", regionType: "math", ...insertTarget(state) });
         return;
       }
 
@@ -231,12 +236,15 @@ export function EditorKeyboard() {
         isCanvasTarget(e.target)
       ) {
         e.preventDefault();
-        const sel = state.selectedId ? findRegion(state.content, state.selectedId) : null;
+        // With a crosshair set, typing always creates AT the crosshair; the
+        // reuse-an-empty-selected-region shortcut only applies without one.
+        const sel =
+          !state.insertionPoint && state.selectedId ? findRegion(state.content, state.selectedId) : null;
         if (sel && sel.type === "math" && sel.source.trim() === "") {
           dispatch({ type: "EDIT_SOURCE", id: sel.id, source: seed });
           dispatch({ type: "BEGIN_EDIT", id: sel.id });
         } else {
-          dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: seed, anchorId: state.selectedId, where: "below" });
+          dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: seed, ...insertTarget(state) });
         }
         return;
       }

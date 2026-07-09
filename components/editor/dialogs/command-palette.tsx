@@ -7,7 +7,8 @@ import type { RegionType } from "@/lib/worksheet/content";
 import type { SymbolEntry } from "@/lib/keymap";
 import { useEditor } from "../state/editor-provider";
 import { insertIntoActiveField } from "../math-entry";
-import type { EditorDialogKind } from "../state/editor-reducer";
+import type { EditorDialogKind } from "../state/editor-reducer"
+import { insertTarget } from "../state/editor-reducer";
 import { buildCommands, filterCommands } from "./command-registry";
 
 /**
@@ -27,7 +28,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     if (region && region.type === "math") {
       dispatch({ type: "EDIT_SOURCE", id: region.id, source: region.source + sym.source });
     } else {
-      dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: sym.source, anchorId: state.selectedId, where: "below" });
+      dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: sym.source, ...insertTarget(state) });
     }
   };
 
@@ -40,7 +41,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           dispatch({ type: "OPEN_DIALOG", dialog: { kind, regionId: state.selectedId } }),
         openReference: (kind: RefGroup) => dispatch({ type: "OPEN_REFERENCE", kind }),
         insertRegion: (type: RegionType) =>
-          dispatch({ type: "INSERT_REGION", regionType: type, anchorId: state.selectedId, where: "below" }),
+          dispatch({ type: "INSERT_REGION", regionType: type, ...insertTarget(state) }),
         insertSymbol,
         recalculate,
         recalculateToHere,

@@ -26,11 +26,15 @@ export interface MathInputProps {
   onEnter?: (source: string) => void;
   /** `=` — the Mathcad evaluate gesture: commit AND show the result. Optional. */
   onEvaluate?: (source: string) => void;
+  /** Enter at line start — blank line above, caret stays. Optional. */
+  onEnterAbove?: () => void;
+  /** The line is prose (Space text-detection) — convert to a text region. Optional. */
+  onConvertToText?: (text: string) => void;
   /** Live source as it changes (e.g. for an external preview). Optional. */
   onChange?: (source: string) => void;
 }
 
-export function MathInput({ value, keymap, onCommit, onEnter, onEvaluate, onChange }: MathInputProps) {
+export function MathInput({ value, keymap, onCommit, onEnter, onEvaluate, onEnterAbove, onConvertToText, onChange }: MathInputProps) {
   return (
     <MathField
       value={value}
@@ -40,6 +44,8 @@ export function MathInput({ value, keymap, onCommit, onEnter, onEvaluate, onChan
       onCommit={onCommit}
       onEnter={onEnter}
       onEvaluate={onEvaluate}
+      onEnterAbove={onEnterAbove}
+      onConvertToText={onConvertToText}
       onLatexChange={onChange ? (latex) => onChange(latexToSource(latex)) : undefined}
       // Esc commits via `commitOnEscape`; onCancel is required by MathField but
       // unused on this path — fall back to committing the seed value.

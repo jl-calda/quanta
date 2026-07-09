@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paginateBlocks, type PageBlock } from "./paginate";
+import { placePages, paginateBlocks, type PageBlock } from "./paginate";
 
 const h = (...heights: number[]): PageBlock[] => heights.map((height) => ({ height }));
 
@@ -61,5 +61,34 @@ describe("paginateBlocks — region taller than a page", () => {
     const { pageOfBlock, pageCount } = paginateBlocks(h(1500, 100), 1000);
     expect(pageOfBlock).toEqual([0, 1]);
     expect(pageCount).toBe(2);
+  });
+});
+
+describe("placePages — rendered page tops", () => {
+  const H = 1000;
+  const blocks = (...heights: number[]) => heights.map((height) => ({ height }));
+
+  it("matches k·H when nothing overflows", () => {
+    expect(placePages(blocks(300, 400, 500, 600), H).pageTops).toEqual([0, 1000, 2000]);
+  });
+
+  it("pushes later pages past an oversized middle row", () => {
+    const placed = placePages(blocks(100, 1500, 100), H);
+    expect(placed.pageOfBlock).toEqual([0, 1, 2]);
+    expect(placed.pageTops).toEqual([0, 1000, 2500]);
+  });
+
+  it("an oversized first row owns a taller first page", () => {
+    expect(placePages(blocks(1500, 100), H).pageTops).toEqual([0, 1500]);
+  });
+
+  it("hard break starts a normal-height page", () => {
+    const placed = placePages([{ height: 200 }, { height: 200, breakBefore: true }], H);
+    expect(placed.pageTops).toEqual([0, 1000]);
+  });
+
+  it("empty and degenerate inputs", () => {
+    expect(placePages([], H).pageTops).toEqual([0]);
+    expect(placePages(blocks(100, 100), 0).pageTops).toEqual([0]);
   });
 });

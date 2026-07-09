@@ -9,7 +9,8 @@ import type { ProjectNode, ProjectTree } from "@/lib/worksheet/project-tree";
 import type { RegionResult } from "@/lib/calc";
 import { IconButton } from "@/components/ds";
 import { useEditor } from "./state/editor-provider";
-import type { LeftTab } from "./state/editor-reducer";
+import type { LeftTab } from "./state/editor-reducer"
+import { insertTarget } from "./state/editor-reducer";
 import { scrollToRegion } from "./scroll-to-region";
 import { Icon } from "./icons";
 
@@ -125,7 +126,7 @@ function OutlineList() {
   const items = useMemo(() => buildOutline(state.content), [state.content]);
 
   const addHeading = () =>
-    dispatch({ type: "INSERT_HEADING", anchorId: state.selectedId, where: "below" });
+    dispatch({ type: "INSERT_HEADING", ...insertTarget(state) });
 
   return (
     <div style={TAB_COL}>

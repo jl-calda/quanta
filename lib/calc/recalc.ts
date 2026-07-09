@@ -86,8 +86,10 @@ export function evaluateParsed(
   const failed = new Set<number>(); // indices that errored ⇒ block dependents
 
   // 1) Disabled regions are inert: parsed but neither evaluated nor exported.
+  // Fully empty regions too — a blank line (Word's Enter-at-start structure
+  // element) is content, not an error. A NAMED empty (`x :=`) stays an error.
   regions.forEach((region, index) => {
-    if (region.disabled) {
+    if (region.disabled || (!region.source.trim() && !parsed[index].name)) {
       results[index] = inert(region.id, parsed[index].name);
     }
   });

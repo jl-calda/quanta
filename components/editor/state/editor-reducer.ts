@@ -107,9 +107,22 @@ export interface EditorUiState {
   activeDialog: EditorDialog | null;
 }
 
+/**
+ * The Mathcad crosshair — a remembered flow position (never a free XY spot)
+ * where the next insert lands. Set by clicking dead canvas space; cleared by
+ * any action that changes content, selection, or editing (see the auto-clear
+ * wrapper in {@link editorReducer}).
+ */
+export interface InsertionPoint {
+  anchorId: string | null;
+  where: "above" | "below";
+}
+
 export interface EditorState {
   content: WorksheetContent;
   results: Map<string, RegionResult>;
+  /** The crosshair insertion marker, or null (inserts then anchor to selection). */
+  insertionPoint: InsertionPoint | null;
   /** The primary/active selection — drives the inspector, ribbon, comment anchor. */
   selectedId: string | null;
   /**
@@ -224,6 +237,9 @@ export type EditorAction =
   | { type: "TOGGLE_SELECT"; id: string }
   | { type: "SELECT_TO"; id: string }
   | { type: "SELECT_ALL" }
+  | { type: "SELECT_IDS"; ids: string[] }
+  | { type: "SET_INSERTION_POINT"; point: InsertionPoint | null }
+  | { type: "CONVERT_REGION"; id: string; to: "text"; text: string }
   | { type: "SELECT_STEP"; dir: "next" | "prev"; extend?: boolean }
   | { type: "SELECT_EDGE"; edge: "first" | "last"; extend?: boolean }
   | { type: "BEGIN_EDIT"; id: string }
@@ -268,6 +284,9 @@ export type EditorAction =
       regionType: RegionType;
       anchorId: string | null;
       where: "above" | "below";
+      /** Insert without moving selection/editing — Word's Enter-at-line-start
+       *  (blank line above, caret stays where it is). */
+      quiet?: boolean;
     }
   | { type: "INSERT_INTO_CELL"; rowId: string; cellIndex: number; regionType: RegionType }
   | { type: "MOVE_TO_CELL"; id: string; rowId: string; cellIndex: number }
@@ -554,6 +573,35 @@ export function editorReducer(
   state: EditorState,
   action: EditorAction,
 ): EditorState {
+  const next = reduce(state, action);
+  if (next === state || action.type === "SET_INSERTION_POINT") return next;
+  // The crosshair is one-shot and positional: ANY change to content, selection,
+  // or editing invalidates it (the insert that consumed it included). Cleared
+  // here once, so no individual action has to remember to.
+  if (
+    next.insertionPoint &&
+    (next.content !== state.content ||
+      next.selectedId !== state.selectedId ||
+      next.selectedIds !== state.selectedIds ||
+      next.editingId !== state.editingId)
+  ) {
+    return { ...next, insertionPoint: null };
+  }
+  return next;
+}
+
+/**
+ * The flow position the next insert should use: the crosshair when one is set,
+ * else below the primary selection (append at the end with neither).
+ */
+export function insertTarget(state: EditorState): InsertionPoint {
+  return state.insertionPoint ?? { anchorId: state.selectedId, where: "below" };
+}
+
+function reduce(
+  state: EditorState,
+  action: EditorAction,
+): EditorState {
   switch (action.type) {
     /* ---- selection / editing ---- */
     case "SELECT":
@@ -603,6 +651,52 @@ export function editorReducer(
         selectedIds: order,
         editingId: null,
       };
+    }
+    case "SELECT_IDS": {
+      // Marquee selection — replace the whole set. Reading-order sorted, unknown
+      // ids dropped, primary = last in reading order. Content-neutral (no
+      // touched()): autosave and undo history never see a marquee drag.
+      const order = readingOrderIds(state.content);
+      const alive = new Set(order);
+      const ids = [...new Set(action.ids)]
+        .filter((id) => alive.has(id))
+        .sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      if (ids.length === 0) return { ...state, ...selectOne(null), editingId: null };
+      return {
+        ...state,
+        selectedId: ids[ids.length - 1],
+        selectedIds: ids,
+        editingId: null,
+      };
+    }
+    case "SET_INSERTION_POINT":
+      // Placing a crosshair replaces the selection (Mathcad); clearing it (null)
+      // touches nothing else.
+      return action.point
+        ? { ...state, insertionPoint: action.point, ...selectOne(null), editingId: null }
+        : { ...state, insertionPoint: null };
+    case "CONVERT_REGION": {
+      // Math → text in place (the Space text-detection gesture). Same id and
+      // indent, so comments/selection anchors survive; stays in edit mode.
+      const existing = findRegion(state.content, action.id);
+      if (!existing || existing.type !== "math") return state;
+      const content = mutate(state.content, (next) => {
+        const loc = locate(next, action.id);
+        if (!loc) return;
+        const current = loc.container[loc.index];
+        if (current.type !== "math") return;
+        loc.container[loc.index] = {
+          id: current.id,
+          indent: current.indent,
+          type: "text",
+          text: action.text,
+        };
+      });
+      return touched(state, content, {
+        selectedId: action.id,
+        selectedIds: [action.id],
+        editingId: action.id,
+      });
     }
     case "SELECT_STEP": {
       // Move the primary one step in visible reading order (skipping the hidden
@@ -944,6 +1038,7 @@ export function editorReducer(
         const at = loc.index + (action.where === "below" ? 1 : 0);
         loc.container.splice(at, 0, region);
       });
+      if (action.quiet) return touched(state, content);
       const editable = region.type === "math" || region.type === "text";
       return touched(state, content, {
         selectedId: region.id,
@@ -1431,6 +1526,7 @@ export function initEditorState(args: {
   return {
     content: args.content,
     results: new Map(),
+    insertionPoint: null,
     selectedId: null,
     selectedIds: [],
     editingId: null,

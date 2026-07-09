@@ -3,7 +3,8 @@
 import { findRegion, findRowOf } from "@/lib/worksheet/flatten";
 import type { MathRegion, PlotKind, PlotRegion, RegionType } from "@/lib/worksheet/content";
 import { useEditor } from "../state/editor-provider";
-import type { CalcMode, EditorDialogKind, UnitsSystem } from "../state/editor-reducer";
+import type { CalcMode, EditorDialogKind, UnitsSystem } from "../state/editor-reducer"
+import { insertTarget } from "../state/editor-reducer";
 import { useComments } from "../comments/comments-provider";
 import {
   insertIntoActiveField,
@@ -134,12 +135,12 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
 
   const insertRegion = (type: RegionType) => {
     if (!canEdit) return;
-    dispatch({ type: "INSERT_REGION", regionType: type, anchorId: state.selectedId, where: "below" });
+    dispatch({ type: "INSERT_REGION", regionType: type, ...insertTarget(state) });
   };
 
   const insertPlot = (kind: PlotKind) => {
     if (!canEdit) return;
-    dispatch({ type: "INSERT_PLOT", kind, anchorId: state.selectedId, where: "below" });
+    dispatch({ type: "INSERT_PLOT", kind, ...insertTarget(state) });
   };
 
   const addPlotTrace = () => {
@@ -159,9 +160,9 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
     // Nothing focused: open a fresh region. Seed it for structural operators;
     // evaluation glyphs alone aren't a formula, so just start an empty region.
     if (FRAGMENT_KEYS.has(key)) {
-      dispatch({ type: "INSERT_REGION", regionType: "math", anchorId: state.selectedId, where: "below" });
+      dispatch({ type: "INSERT_REGION", regionType: "math", ...insertTarget(state) });
     } else {
-      dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: tpl.source, anchorId: state.selectedId, where: "below" });
+      dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: tpl.source, ...insertTarget(state) });
     }
   };
 
@@ -169,13 +170,13 @@ export function useRibbonCommands(): { cmd: RibbonCommands; sel: RibbonSelection
     if (!canEdit) return;
     const tpl = MATRIX_TEMPLATES[key];
     if (insertIntoActiveField({ latex: tpl.latex, text: tpl.source })) return;
-    dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: tpl.source, anchorId: state.selectedId, where: "below" });
+    dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: tpl.source, ...insertTarget(state) });
   };
 
   const insertMatrix = (rows: number, cols: number) => {
     if (!canEdit) return;
     if (insertIntoActiveField({ latex: matrixLatex(rows, cols), text: matrixSource(rows, cols) })) return;
-    dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: matrixSource(rows, cols), anchorId: state.selectedId, where: "below" });
+    dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: matrixSource(rows, cols), ...insertTarget(state) });
   };
 
   const setDecimals = (n: number) => {

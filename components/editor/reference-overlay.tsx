@@ -6,6 +6,7 @@ import { ReferenceLibrary } from "@/components/reference/reference-library";
 import type { ReferenceItem } from "@/lib/calc/reference";
 import { CloseIcon } from "@/components/reference/icons";
 import { useEditor } from "./state/editor-provider";
+import { insertTarget } from "./state/editor-reducer";
 
 /**
  * Editor host for the Reference library: a near-full-screen overlay (the dense
@@ -32,8 +33,7 @@ export function ReferenceOverlay() {
     dispatch({
       type: "INSERT_REGION_WITH_SOURCE",
       source: item.insert,
-      anchorId: state.selectedId,
-      where: "below",
+      ...insertTarget(state),
     });
     dispatch({ type: "CLOSE_REFERENCE" });
   };

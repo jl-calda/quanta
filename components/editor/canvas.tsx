@@ -4,7 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import type { Dispatch, ReactNode, RefObject } from "react";
 import type { Region, Row, WorksheetContent } from "@/lib/worksheet/content";
 import type { HeaderFooterBand, PageSettings } from "@/lib/schema/page";
-import { paginateBlocks, type PageBlock } from "@/lib/worksheet/paginate";
+import { placePages, type PageBlock } from "@/lib/worksheet/paginate";
 import {
   expandTokens,
   resolvePageGeometry,
@@ -12,8 +12,9 @@ import {
   type TokenCtx,
 } from "@/lib/page/geometry";
 import { useEditor } from "./state/editor-provider";
-import type { EditorAction } from "./state/editor-reducer";
-import { flowAnchorAt } from "./canvas-insert";
+import type { EditorAction, InsertionPoint } from "./state/editor-reducer";
+import { insertionSlot } from "./canvas-insert";
+import { MarqueeLayer } from "./canvas-marquee";
 import { RegionItem } from "./regions/region-item";
 import { Icon } from "./icons";
 
@@ -61,6 +62,7 @@ export function Canvas({ worksheetTitle }: { worksheetTitle: string }) {
           dispatch={dispatch}
           liveIds={liveIds}
           editingId={state.editingId}
+          insertionPoint={state.insertionPoint}
         />
       </div>
     </div>
@@ -86,6 +88,7 @@ function PageFrame({
   dispatch,
   liveIds,
   editingId,
+  insertionPoint,
 }: {
   content: WorksheetContent;
   pageSettings: PageSettings;
@@ -94,9 +97,11 @@ function PageFrame({
   dispatch: Dispatch<EditorAction>;
   liveIds: Set<string>;
   editingId: string | null;
+  insertionPoint: InsertionPoint | null;
 }) {
   const geom = useMemo(() => resolvePageGeometry(pageSettings), [pageSettings]);
   const virtualize = content.rows.length > VIRTUALIZE_ROWS;
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   // Measure each top-level row's natural height (layout px — `offsetHeight` is
   // unaffected by the parent `transform: scale(zoom)`). The page-filling spacers
@@ -109,20 +114,32 @@ function PageFrame({
     if (!el) return;
     const measure = () => {
       const blocks = Array.from(el.querySelectorAll<HTMLElement>(":scope > [data-block]"));
-      setBlockHeights(blocks.map((b) => b.offsetHeight + ROW_GAP));
+      // Skip identical measurements — no render churn, no spacer feedback.
+      setBlockHeights((prev) => {
+        const next = blocks.map((b) => b.offsetHeight + ROW_GAP);
+        return prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next;
+      });
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    // Observe each block too: an offsetting grow/shrink pair inside the rows
+    // (one region growing while another shrinks) never changes the wrapper's
+    // height, which is all a wrapper-only observer can see.
+    for (const b of el.querySelectorAll<HTMLElement>(":scope > [data-block]")) ro.observe(b);
     return () => ro.disconnect();
   }, [content, geom.pageContentH]);
 
-  // Block pagination — identical decision to the export preview.
+  // Block pagination — identical decision to the export preview. `pageTops`
+  // are the RENDERED page starts: on a block boundary by construction, so a
+  // break line can never land inside a region (an oversized row simply owns a
+  // visibly taller page).
+  const measured = blockHeights.length === content.rows.length && content.rows.length > 0;
   const blocks: PageBlock[] = content.rows.map((row, i) => ({
     height: blockHeights[i] ?? 0,
     breakBefore: row.breakBefore,
   }));
-  const { pageOfBlock, pageCount } = paginateBlocks(blocks, geom.pageContentH);
+  const { pageOfBlock, pageCount, pageTops } = placePages(blocks, geom.pageContentH);
 
   // Height used on each page → the spacer that fills the rest of the previous
   // page before the row that starts the next one, so each page is full height.
@@ -136,6 +153,9 @@ function PageFrame({
     if (page === pageOfBlock[i - 1]) return 0;
     return Math.max(0, geom.pageContentH - pageUsed[page - 1]);
   };
+
+  // The crosshair marker's flow slot (a row index + edge), when one is set.
+  const slot = canEdit && insertionPoint ? insertionSlot(insertionPoint, content.rows) : null;
 
   // Field tokens; date/time resolved after mount to avoid SSR hydration drift.
   const [clock, setClock] = useState({ date: "", time: "" });
@@ -164,36 +184,22 @@ function PageFrame({
         }}
       >
         <div
+          ref={bodyRef}
           className={"ed-page-body" + (geom.gridShow ? " q-grid" : "") + (virtualize ? " ed-virtualize" : "")}
           style={{
             position: "relative",
-            minHeight: pageCount * geom.pageContentH,
+            minHeight: (measured ? pageTops[pageCount - 1] ?? 0 : 0) + geom.pageContentH,
             backgroundSize: geom.gridShow ? `${geom.gridSpacing}px ${geom.gridSpacing}px` : undefined,
-            cursor: canEdit ? "text" : undefined,
+            cursor: canEdit && !editingId ? "crosshair" : undefined,
           }}
-          // Click any dead space on the page to start a new math region with an
-          // instant caret (Word-like), inserted at the row nearest the click —
-          // still reading-order flow, never free placement. Every interactive
-          // surface (regions, gutters, column controls, page-break buttons, the
-          // empty state) consumes its own clicks with stopPropagation, so a
-          // click reaching this handler is on bare canvas by construction.
-          // stopPropagation here keeps the `.ed-field` deselect from clearing
-          // the brand-new selection.
+          // Dead-space pointer semantics (crosshair + marquee) live in
+          // MarqueeLayer below. The click handler only keeps a dead-space click
+          // from bubbling to `.ed-field`'s deselect, which would immediately
+          // clear the crosshair the pointerup just placed. While editing, the
+          // click bubbles on purpose — click-away commits and deselects.
           onClick={(e) => {
             if (!canEdit || editingId) return;
             e.stopPropagation();
-            // `[data-block]` divs are 1:1 with `content.rows` in order (spacers
-            // are separate aria-hidden siblings); rects and clientY share
-            // viewport space, so the comparison is zoom-safe.
-            const blocks = Array.from(
-              rowsRef.current?.querySelectorAll<HTMLElement>(":scope > [data-block]") ?? [],
-            );
-            const bands = blocks.map((b) => {
-              const r = b.getBoundingClientRect();
-              return { top: r.top, bottom: r.bottom };
-            });
-            const { anchorId, where } = flowAnchorAt(e.clientY, bands, content.rows);
-            dispatch({ type: "INSERT_REGION", regionType: "math", anchorId, where });
           }}
         >
           <div ref={rowsRef} style={{ position: "relative", zIndex: 1 }}>
@@ -202,12 +208,15 @@ function PageFrame({
             ) : (
               content.rows.map((row, i) => {
                 const spacer = spacerBefore(i);
+                const caret =
+                  slot && slot.rowIndex === i ? <InsertionCaret key={`caret-${row.id}`} /> : null;
                 return (
                   <Fragment key={row.id}>
                     {/* pointerEvents none: a click in the page-filling gap falls
-                        through to the page body, so it inserts at the click row
+                        through to the page body, so it lands at the click row
                         instead of being swallowed. */}
                     {spacer > 0 && <div aria-hidden style={{ height: spacer, pointerEvents: "none" }} />}
+                    {slot?.edge === "above" && caret}
                     <div data-block style={{ marginBottom: ROW_GAP }}>
                       <RowView
                         row={row}
@@ -217,20 +226,30 @@ function PageFrame({
                         isFirst={i === 0}
                       />
                     </div>
+                    {slot?.edge === "below" && caret}
                   </Fragment>
                 );
               })
             )}
           </div>
-          {Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => i + 1).map((k) => (
-            <PageBreak
-              key={k}
-              top={k * geom.pageContentH}
-              pageNo={k + 1}
-              pageCount={pageCount}
-              gutter={geom.marginRight}
-            />
-          ))}
+          {measured &&
+            Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => i + 1).map((k) => (
+              <PageBreak
+                key={k}
+                top={pageTops[k]}
+                pageNo={k + 1}
+                pageCount={pageCount}
+                gutter={geom.marginRight}
+              />
+            ))}
+          <MarqueeLayer
+            bodyRef={bodyRef}
+            rowsRef={rowsRef}
+            rows={content.rows}
+            canEdit={canEdit}
+            editing={editingId !== null}
+            dispatch={dispatch}
+          />
         </div>
       </div>
       <PageBand
@@ -241,6 +260,21 @@ function PageFrame({
         ctx={{ page: pageCount, pages: pageCount, title: worksheetTitle, ...clock }}
       />
     </article>
+  );
+}
+
+/**
+ * The crosshair insertion marker — a zero-height slot between rows (invisible
+ * to block measurement and the spacer math) carrying a faint accent hairline
+ * across the page and a blinking crosshair glyph in the left gutter. Marks
+ * where the next typed formula lands (Mathcad's crosshair, snapped to flow).
+ */
+function InsertionCaret() {
+  return (
+    <div aria-hidden className="ed-crosshair-slot">
+      <span className="ed-crosshair-line" />
+      <span className="ed-crosshair" />
+    </div>
   );
 }
 

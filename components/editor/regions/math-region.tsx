@@ -183,12 +183,18 @@ function MathCommitted({
     bg: style?.fill ?? null,
   };
 
+  // A fully empty region is a quiet blank line (Word's structure element) —
+  // it holds its line height and shows nothing.
+  if (!region.source.trim()) {
+    return <span aria-hidden style={{ display: "inline-block", minHeight: "1.35em", fontSize: 19 }} />;
+  }
+
   const formula =
     display.formula && result?.tex ? (
       <KatexMath tex={result.tex} size={19} />
     ) : (
       <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, color: "var(--text-primary)" }}>
-        {region.source || "Empty formula"}
+        {region.source}
       </span>
     );
 
@@ -378,7 +384,25 @@ function MathEditor({
     dispatch({ type: "END_EDIT" });
   };
 
-  return <MathInput value={region.source} keymap={keymap} onCommit={commit} onEnter={advance} onEvaluate={evaluate} />;
+  // Enter at line start — Word's blank-line-above; the caret stays here.
+  const enterAbove = () =>
+    dispatch({ type: "INSERT_REGION", regionType: "math", anchorId: region.id, where: "above", quiet: true });
+
+  // Space revealed prose — swap this region to text in place, keep typing.
+  const convertToText = (text: string) =>
+    dispatch({ type: "CONVERT_REGION", id: region.id, to: "text", text });
+
+  return (
+    <MathInput
+      value={region.source}
+      keymap={keymap}
+      onCommit={commit}
+      onEnter={advance}
+      onEvaluate={evaluate}
+      onEnterAbove={enterAbove}
+      onConvertToText={convertToText}
+    />
+  );
 }
 
 /* ------------------------------------------------------------------ *
@@ -395,22 +419,19 @@ function MathError({
   fix?: string;
 }) {
   // The full message moved to the bottom Problems toolbar; the region keeps only
-  // an unobtrusive marker — the source under a red wavy underline, with the
-  // message on hover — so the calculation flow reads cleanly.
+  // an unobtrusive marker — the formula still in its NATURAL 2D notation (an
+  // undefined symbol must not demote the whole line to raw source), under a red
+  // wavy rule, with the message on hover.
   return (
     <span
       title={fix ? `${message} ${fix}` : message}
       style={{
-        fontFamily: "var(--font-mono)",
-        fontSize: 14,
-        color: "var(--text-primary)",
-        textDecoration: "underline wavy var(--status-error)",
-        textDecorationThickness: "1.5px",
-        textUnderlineOffset: "4px",
-        paddingBottom: 1,
+        display: "inline-block",
+        borderBottom: "2px dotted var(--status-error)",
+        paddingBottom: 2,
       }}
     >
-      {region.source || "(empty)"}
+      <KatexMath tex={committedTex(region.source)} size={19} />
     </span>
   );
 }
