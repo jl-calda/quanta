@@ -2,6 +2,38 @@
 
 Running log of non-obvious choices, per CLAUDE.md. Newest first.
 
+## Built-in function expansion — naming policy, worker split, deterministic random (audit Phase 0)
+
+- **Audit + phased plan** lives in `docs/quanta-builtin-function-audit.md` (Quanta vs Mathcad
+  Prime vs BlockPad; gap matrix; Phases 0–5). Headline gaps: programming palette (break /
+  continue / on error / vector-for / recursion cap), special functions, probability
+  distributions, curve fitting + splines, callable `root`/`polyroots`, FFT conventions.
+- **Naming policy (owner-approved): Mathcad Prime names are the primary canonical vocabulary**
+  (`dnorm`, `linterp`, `polyroots`, `stdev`/`Stdev` case pairs). The existing UPPERCASE
+  Excel-style library stays registered as aliases — mathjs scope is case-sensitive, so both
+  coexist at zero cost. Collision policy vs mathjs builtins: same name + same semantics → keep
+  the mathjs builtin and just catalog it; same name + different semantics (e.g. `fft` — Mathcad
+  normalizes 1/√N, mathjs is a raw DFT) → the Mathcad name wins via `{override:true}` with the
+  original captured first for delegation; never override a function mathjs consumes internally
+  (the known landmine `lsolve` was already handled in `lib/calc/matrix.ts`).
+- **Main-thread vs worker rule:** anything callable as an *expression-level function* in a math
+  region must be pure synchronous TS on the main thread (`mathjs.evaluate` cannot await; the
+  Node export path must produce identical results). The Pyodide worker stays reserved for
+  region-level constructs that already have the cached-result seam (odesolve pattern). **No new
+  npm deps** — special functions come in-house from classical Abramowitz–Stegun / Cephes-style
+  approximations, golden-value-tested against SciPy constants generated once through the
+  existing `vitest.pyodide.config.ts` lane.
+- **Deterministic randomness:** `rnd`/`rnorm`/… will use a module-level seedable mulberry32 PRNG
+  reset to a fixed seed at the start of every sheet evaluation pass, plus a Mathcad-style
+  `seed(n)`. Client, worker, and Node export then produce identical documents — same rationale
+  as the no-`TODAY()`/`NOW()` rule for dates.
+- **mathjs 14.9.1 probe:** ships `fft/ifft/erf/gamma/lgamma/corr/mode/pinv/eigs/qr/lup/
+  polynomialRoot/variance/std/mad/quantileSeq/cumsum/kron/expm/sqrtm/combinations/permutations/
+  zeta`; `variance` default is sample (n−1), `'uncorrected'` gives population — maps directly to
+  Mathcad's `Var`/`var` pair. `polynomialRoot` caps at cubic, so `polyroots` will use a
+  companion matrix + `eigs`. Not shipped (in-house): Bessel/Airy, erfc/erfinv, incomplete Γ/Β,
+  distributions, SVD, Cholesky.
+
 ## Compact worksheet density — `--ws-*` tokens (Phase 2)
 
 - **Wired the worksheet rhythm to the existing density preference; did not rebuild it.** The
