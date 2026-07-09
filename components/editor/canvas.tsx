@@ -13,6 +13,7 @@ import {
 } from "@/lib/page/geometry";
 import { useEditor } from "./state/editor-provider";
 import type { EditorAction } from "./state/editor-reducer";
+import { flowAnchorAt } from "./canvas-insert";
 import { RegionItem } from "./regions/region-item";
 import { Icon } from "./icons";
 
@@ -170,17 +171,29 @@ function PageFrame({
             backgroundSize: geom.gridShow ? `${geom.gridSpacing}px ${geom.gridSpacing}px` : undefined,
             cursor: canEdit ? "text" : undefined,
           }}
-          // Click the empty space below the content to start a new math region
-          // with an instant caret (Word-like). The `currentTarget` guard fires
-          // only on the page body itself — clicking a region or page break is
-          // unaffected. stopPropagation keeps the `.ed-field` deselect from
-          // clearing the brand-new selection.
+          // Click any dead space on the page to start a new math region with an
+          // instant caret (Word-like), inserted at the row nearest the click —
+          // still reading-order flow, never free placement. Every interactive
+          // surface (regions, gutters, column controls, page-break buttons, the
+          // empty state) consumes its own clicks with stopPropagation, so a
+          // click reaching this handler is on bare canvas by construction.
+          // stopPropagation here keeps the `.ed-field` deselect from clearing
+          // the brand-new selection.
           onClick={(e) => {
-            if (!canEdit || editingId || e.target !== e.currentTarget) return;
+            if (!canEdit || editingId) return;
             e.stopPropagation();
-            const anchorId =
-              content.rows.at(-1)?.cells.flatMap((c) => c.regions).at(-1)?.id ?? null;
-            dispatch({ type: "INSERT_REGION", regionType: "math", anchorId, where: "below" });
+            // `[data-block]` divs are 1:1 with `content.rows` in order (spacers
+            // are separate aria-hidden siblings); rects and clientY share
+            // viewport space, so the comparison is zoom-safe.
+            const blocks = Array.from(
+              rowsRef.current?.querySelectorAll<HTMLElement>(":scope > [data-block]") ?? [],
+            );
+            const bands = blocks.map((b) => {
+              const r = b.getBoundingClientRect();
+              return { top: r.top, bottom: r.bottom };
+            });
+            const { anchorId, where } = flowAnchorAt(e.clientY, bands, content.rows);
+            dispatch({ type: "INSERT_REGION", regionType: "math", anchorId, where });
           }}
         >
           <div ref={rowsRef} style={{ position: "relative", zIndex: 1 }}>
@@ -191,7 +204,10 @@ function PageFrame({
                 const spacer = spacerBefore(i);
                 return (
                   <Fragment key={row.id}>
-                    {spacer > 0 && <div aria-hidden style={{ height: spacer }} />}
+                    {/* pointerEvents none: a click in the page-filling gap falls
+                        through to the page body, so it inserts at the click row
+                        instead of being swallowed. */}
+                    {spacer > 0 && <div aria-hidden style={{ height: spacer, pointerEvents: "none" }} />}
                     <div data-block style={{ marginBottom: ROW_GAP }}>
                       <RowView
                         row={row}
@@ -850,6 +866,8 @@ function EmptyState({ canEdit, dispatch }: { canEdit: boolean; dispatch: Dispatc
       onClick={
         canEdit
           ? (e) => {
+              // Consume the click — the page-body dead-space handler would
+              // otherwise also fire and insert a second region.
               e.stopPropagation();
               dispatch({ type: "INSERT_REGION", regionType: "math", anchorId: null, where: "below" });
             }
@@ -876,7 +894,7 @@ function EmptyState({ canEdit, dispatch }: { canEdit: boolean; dispatch: Dispatc
       </div>
       {canEdit && (
         <span style={{ font: "13px/1.4 var(--font-sans)", color: "var(--text-muted)", opacity: 0.85 }}>
-          Click anywhere to start typing — or press =
+          Start typing anywhere — or click to place the first region.
         </span>
       )}
     </div>

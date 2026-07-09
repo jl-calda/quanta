@@ -2296,3 +2296,52 @@ actions.
   fill. The always-rendered `InsertBelow` affordance was removed from `region-item.tsx`
   (click-to-type + Enter replace it); the reorder grip and `SelectionToolbar` stay. The
   "edit" eyebrow was already gone from the in-place editor (no-op).
+
+## Editor — Mathcad-feel canvas input: type-to-start + click-and-edit (Phase 2 refinement)
+
+- **Type-to-start (the keymap's advertised "Start a math region — just type", finally
+  implemented).** A printable character typed with focus on the canvas opens a math
+  region in edit mode seeded with that character, inserted below the selection (or
+  appended with none). New pure `printableSeed` in `components/editor/type-to-start.ts`
+  whitelists letters (any script), digits, and `( [ + - .` — so `=` (insert-empty), `/`
+  (shortcuts reference), Space, `:` (an assignment can't start with it) and
+  LaTeX-hostile chars stay with their owners — and rejects modifier chords, IME
+  composition (`isComposing`) and key auto-repeat (no region spray before the field
+  mounts). `isCanvasTarget` scopes the handler to body/`.ed-field` focus so a focused
+  ribbon/inspector/dialog control never spawns regions; `activeDialog`/`exportOpen`/
+  `referenceOpen` guard overlays. The seed rides the existing
+  `INSERT_REGION_WITH_SOURCE` → `MathField`-seeds-from-`source` path (throw-safe
+  `sourceToLatex` falls back verbatim), so there is no new plumbing and no race with
+  the lazy MathLive import; all later keystrokes are real typing in the field, where
+  the inline shortcuts (`:`→`:=`, `/`→fraction, upright units) take over.
+- **A selected *empty* math region is seed-edited in place** (`EDIT_SOURCE` +
+  `BEGIN_EDIT`, two dispatches, no dedicated action) instead of inserting a new region
+  below it — Esc-then-retype never stacks empties.
+- **MathLive is preloaded from the editor shell** (`preloadMathlive()` in
+  `editor-app.tsx`) so the first type-to-start doesn't lose characters 2..n to a cold
+  dynamic import.
+- **`RegionItem` is now the single click interceptor (click-and-edit anywhere).** A
+  plain click anywhere in a math/text region's box — padding and the error state
+  included — begins editing; the duplicated per-view `onClick`s in `MathCommitted`,
+  `MathSymbolic` and `TextRegionView` were deleted (clicks bubble). This is what makes
+  an *errored* formula click-editable, previously Enter-only. Grip clicks select (never
+  edit); modifier clicks keep `applyModifierSelect` precedence; non-inline types
+  (plot/table/…) keep select-for-inspector; read-only roles keep select-only. The
+  `cursor: text` hover affordance is scoped to a new `.region--inline` class so the
+  cursor only promises editing where a click delivers it.
+- **Field-guard hardening (latent bug).** `EditorKeyboard`'s `inField` guard now
+  recognizes `<math-field>` (+`closest`, for shadow-retargeted events): solve-block
+  constraint fields don't set `editingId`, so `=` typed inside one used to insert a
+  worksheet region behind it — and would have broken type-to-start.
+- **Empty-canvas clicks insert at the row nearest the click** (still reading-order
+  flow, never free placement — the locked hybrid-flow decision). New pure
+  `flowAnchorAt` in `components/editor/canvas-insert.ts` maps the click Y against the
+  `[data-block]` row bands (1:1 with `content.rows`; viewport-space rects so zoom-safe):
+  above all content → insert above the first region; otherwise below the last row
+  whose band starts above the click. Pagination spacers got `pointerEvents: none` so a
+  click in the page-fill gap reaches the body instead of being swallowed.
+- **Ghost hint in an empty in-place field.** MathLive has no native placeholder, so
+  `MathField` syncs a `data-empty` attribute on its host (chromeless fields only; the
+  solve block keeps its box) and CSS draws a muted "name := value" `::after` hint.
+  `EmptyState`'s hint copy updated to "Start typing anywhere — or click to place the
+  first region."

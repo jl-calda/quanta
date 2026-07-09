@@ -122,6 +122,24 @@ describe("INSERT_REGION_WITH_SOURCE", () => {
   });
 });
 
+describe("type-to-start seed-edit (EDIT_SOURCE + BEGIN_EDIT)", () => {
+  // The canvas type-to-start path reuses a selected *empty* math region instead
+  // of stacking a new one below it: two dispatches, no dedicated action.
+  it("seeds an empty math region and opens it for editing", () => {
+    const emptyDoc: WorksheetContent = {
+      version: 1,
+      rows: [{ id: "r1", columns: 1, cells: [{ regions: [{ id: "A", type: "math", indent: 0, source: "" }] }] }],
+    };
+    let s = editorReducer(freshState(emptyDoc), { type: "EDIT_SOURCE", id: "A", source: "F" });
+    s = editorReducer(s, { type: "BEGIN_EDIT", id: "A" });
+    const region = findRegion(s.content, "A");
+    expect(region?.type === "math" && region.source).toBe("F");
+    expect(s.editingId).toBe("A");
+    expect(s.selectedId).toBe("A");
+    expect(s.saveState).toBe("unsaved");
+  });
+});
+
 describe("EDIT_AND_ADVANCE", () => {
   it("commits the source and opens a fresh math region on the next line", () => {
     const s = editorReducer(freshState(twoColDoc), {

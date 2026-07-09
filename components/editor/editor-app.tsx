@@ -2,6 +2,7 @@
 
 import "katex/dist/katex.min.css";
 import "./editor.css";
+import { useEffect } from "react";
 import type { WorksheetContent } from "@/lib/worksheet/content";
 import type { LayoutSettings, PageSettings } from "@/lib/schema/page";
 import type { ProjectTree } from "@/lib/worksheet/project-tree";
@@ -12,6 +13,7 @@ import type { CommentItem } from "@/lib/worksheet/comments";
 import { CommentsProvider } from "./comments/comments-provider";
 import { EditorAppBar } from "./app-bar";
 import { EditorKeyboard } from "./editor-keyboard";
+import { preloadMathlive } from "./math-field";
 import { Ribbon } from "./ribbon";
 import { LeftPanel } from "./left-panel";
 import { Canvas } from "./canvas";
@@ -70,6 +72,12 @@ export function EditorApp({
    * wasn't created from a template, or the template is current/unavailable. */
   templateUpdate?: TemplateUpdateStatus | null;
 }) {
+  // Warm the lazy MathLive import so the first type-to-start / click-to-edit
+  // mounts its field without a dynamic-import gap.
+  useEffect(() => {
+    preloadMathlive();
+  }, []);
+
   return (
     <EditorProvider
       worksheetId={worksheet.id}

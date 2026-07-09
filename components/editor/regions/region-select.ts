@@ -12,9 +12,9 @@ interface ModifierClick {
 /**
  * Resolve a modifier- (or group-collapsing) selection click on a region. Returns
  * `true` when it consumed the click — the caller must then skip its plain-click
- * behaviour (begin-edit / select). The three click interceptors that
- * `stopPropagation` (region-item, committed math, text) all call this first so
- * multi-select works uniformly across region types:
+ * behaviour (begin-edit / select). `RegionItem` is the single click interceptor
+ * (the type views let clicks bubble), and calls this first so multi-select
+ * works uniformly across region types:
  *
  * - Cmd/Ctrl-click → toggle this region in the multi-selection.
  * - Shift-click   → extend a reading-order range from the current primary.

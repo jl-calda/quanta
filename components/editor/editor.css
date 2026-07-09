@@ -68,7 +68,12 @@
     background var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
 }
+/* Honest affordance: the text cursor only where a click actually edits
+   (math/text with edit rights — `.region--inline`); other regions select. */
 .region:hover {
+  cursor: default;
+}
+.region.region--inline:hover {
   cursor: text;
 }
 .region.is-selected {
@@ -269,6 +274,21 @@ input[type="range"].q-slider:focus-visible {
 /* ---- MathLive 2D entry field (primary math entry) ---- */
 .ed-mathfield-host {
   display: inline-flex;
+  position: relative;
+}
+/* Ghost hint on an empty in-place field (MathLive has no native placeholder) —
+   `data-empty` is synced by MathField on seed and each keystroke. */
+.ed-mathfield-host[data-empty]::after {
+  content: "name := value";
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  font: 12px var(--font-sans);
+  color: var(--text-muted);
+  opacity: 0.8;
+  white-space: nowrap;
 }
 .ed-mathfield {
   min-width: 220px;

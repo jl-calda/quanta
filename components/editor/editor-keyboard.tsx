@@ -5,6 +5,7 @@ import { useEditor } from "./state/editor-provider";
 import { selectedRegionsInReadingOrder } from "./state/editor-reducer";
 import { findRegion } from "@/lib/worksheet/flatten";
 import { parseRegions, serializeRegions } from "@/lib/worksheet/clipboard";
+import { isCanvasTarget, printableSeed } from "./type-to-start";
 
 /**
  * Worksheet-level keyboard shortcuts (renders nothing). These are the `app`-scoped
@@ -69,8 +70,17 @@ export function EditorKeyboard() {
         return;
       }
 
+      // MathLive's <math-field> counts as a field even when no worksheet region
+      // is editing (solve-block constraint fields) — `closest` covers events
+      // retargeted from its shadow internals.
       const t = e.target as HTMLElement | null;
-      const inField = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      const inField =
+        !!t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.isContentEditable ||
+          t.tagName === "MATH-FIELD" ||
+          !!t.closest?.("math-field"));
       if (inField) return;
 
       // ---- Canvas-only moves (focus not in a field) ----
@@ -178,6 +188,36 @@ export function EditorKeyboard() {
       if (key === "=" && canEdit && !state.editingId) {
         e.preventDefault();
         dispatch({ type: "INSERT_REGION", regionType: "math", anchorId: state.selectedId, where: "below" });
+        return;
+      }
+
+      // ---- Type-to-start (Mathcad): a printable character on the canvas opens a
+      // math region in edit mode seeded with it — the keymap's advertised "Start a
+      // math region — just type". `printableSeed`'s whitelist keeps `=`, `/` and
+      // Space with their handlers above; a selected *empty* math region is
+      // seed-edited in place so Esc-then-retype never stacks empties. Later
+      // keystrokes land in the focused MathLive field, where inline shortcuts
+      // (`:`→`:=`, `/`→fraction, upright units) take over. ----
+      const seed = printableSeed(e);
+      if (
+        seed &&
+        canEdit &&
+        !state.editingId &&
+        state.selectedIds.length <= 1 &&
+        !state.ui.activeDialog &&
+        !state.ui.exportOpen &&
+        !state.ui.referenceOpen &&
+        isCanvasTarget(e.target)
+      ) {
+        e.preventDefault();
+        const sel = state.selectedId ? findRegion(state.content, state.selectedId) : null;
+        if (sel && sel.type === "math" && sel.source.trim() === "") {
+          dispatch({ type: "EDIT_SOURCE", id: sel.id, source: seed });
+          dispatch({ type: "BEGIN_EDIT", id: sel.id });
+        } else {
+          dispatch({ type: "INSERT_REGION_WITH_SOURCE", source: seed, anchorId: state.selectedId, where: "below" });
+        }
+        return;
       }
     };
     window.addEventListener("keydown", onKey);

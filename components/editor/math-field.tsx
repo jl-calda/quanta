@@ -17,6 +17,15 @@ import { latexToSource, looksLikeLatex, sourceToLatex } from "@/lib/calc";
  * engine's TeX; MathLive owns only the edit field.
  */
 
+/**
+ * Warm the lazy MathLive import so the first edit mounts without a fetch gap —
+ * type-to-start relies on the field appearing fast enough that a typist's
+ * second character lands inside it.
+ */
+export function preloadMathlive(): void {
+  void loadMathlive();
+}
+
 let configured = false;
 async function loadMathlive(): Promise<typeof import("mathlive")> {
   const mod = await import("mathlive");
@@ -92,6 +101,12 @@ export function MathField({
       if (disposed || !hostRef.current) return;
       mf = new MathfieldElement();
 
+      // Mount FIRST — MathLive 0.110's `inlineShortcuts`/`keybindings` getters
+      // throw ("Mathfield not mounted") on a disconnected element. The field is
+      // configured and seeded in the same tick, so nothing unstyled paints.
+      mf.className = "ed-mathfield" + (cb.current.chromeless ? " ed-mathfield--inplace" : "");
+      hostRef.current.appendChild(mf);
+
       const opts = mathfieldOptionsFromKeymap(cb.current.keymap);
       mf.inlineShortcuts = { ...mf.inlineShortcuts, ...opts.inlineShortcuts };
       if (opts.keybindings.length) {
@@ -99,39 +114,58 @@ export function MathField({
       }
       mf.mathVirtualKeyboardPolicy = "manual"; // Quanta has its own keypad
       mf.smartMode = false; // letters stay math, not prose
-      mf.className = "ed-mathfield" + (cb.current.chromeless ? " ed-mathfield--inplace" : "");
 
       // Seed before wiring listeners so the initial value emits no events.
       mf.setValue(cb.current.seedLatex ?? sourceToLatex(cb.current.value));
 
+      // Ghost hint on an empty in-place field (MathLive has no native
+      // placeholder) — the host's `data-empty` drives a CSS ::after hint.
+      // Chromeless (worksheet) fields only; the solve block keeps its box.
+      // Reading `mf.value` throws until the element is in the DOM, so the
+      // initial sync runs after appendChild below.
+      const syncEmpty = () => {
+        if (cb.current.chromeless && mf?.isConnected) {
+          hostRef.current?.toggleAttribute("data-empty", !mf.value);
+        }
+      };
+
       mf.addEventListener("input", () => {
         if (mf) cb.current.onLatexChange?.(mf.value);
+        syncEmpty();
       });
       mf.addEventListener("change", () => {
         if (disposed || done || !mf) return;
         done = true;
         cb.current.onCommit(latexToSource(mf.value));
       });
-      mf.addEventListener("keydown", (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          done = true;
-          // Esc commits (like click-away) when the caller opts in; otherwise the
-          // legacy cancel/discard (solve block).
-          if (cb.current.commitOnEscape && mf) cb.current.onCommit(latexToSource(mf.value));
-          else cb.current.onCancel();
-        } else if (e.key === "Enter" && cb.current.onEnter && mf) {
-          // Enter commits and advances to the next line — never a literal
-          // newline. Shift+Enter commits in place (no new region), so an
-          // engineer can finish a region without flowing on.
-          e.preventDefault();
-          e.stopPropagation();
-          done = true;
-          if (e.shiftKey) cb.current.onCommit(latexToSource(mf.value));
-          else cb.current.onEnter(latexToSource(mf.value));
-        }
-      });
+      // Capture phase: MathLive's internal shadow-DOM handlers consume Enter
+      // (emitting only `change`) before it can bubble to the host, which would
+      // turn commit-and-advance into a plain commit. Capturing on the host runs
+      // first; stopPropagation keeps the key from ever reaching the internals.
+      mf.addEventListener(
+        "keydown",
+        (e: KeyboardEvent) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            done = true;
+            // Esc commits (like click-away) when the caller opts in; otherwise the
+            // legacy cancel/discard (solve block).
+            if (cb.current.commitOnEscape && mf) cb.current.onCommit(latexToSource(mf.value));
+            else cb.current.onCancel();
+          } else if (e.key === "Enter" && cb.current.onEnter && mf) {
+            // Enter commits and advances to the next line — never a literal
+            // newline. Shift+Enter commits in place (no new region), so an
+            // engineer can finish a region without flowing on.
+            e.preventDefault();
+            e.stopPropagation();
+            done = true;
+            if (e.shiftKey) cb.current.onCommit(latexToSource(mf.value));
+            else cb.current.onEnter(latexToSource(mf.value));
+          }
+        },
+        { capture: true },
+      );
       // LaTeX paste — deterministic, not reliant on MathLive's format sniffing.
       // When the clipboard holds LaTeX (`\frac{a}{b}`, `x^{2}`), insert it as
       // LaTeX so it renders as 2D notation; otherwise let MathLive handle the
@@ -144,7 +178,7 @@ export function MathField({
         }
       });
 
-      hostRef.current.appendChild(mf);
+      syncEmpty();
       mf.focus();
     });
 
