@@ -3,10 +3,10 @@
  *
  * The function half of the Reference library, grouped by the mockup's eight
  * subcategories. Worked examples are authored in engine-evaluable mathjs so the
- * detail pane runs them live — the rendered result can never drift. For Mathcad
- * functions the engine doesn't yet implement (interp, Vlookup, root, Odesolve),
+ * detail pane runs them live — the rendered result can never drift. For the few
+ * region-level constructs a plain expression can't run (Odesolve, minimize),
  * the example demonstrates the *operation* with engine-native math while the
- * signature, parameters, and prose still teach the real function.
+ * signature, parameters, and prose still teach the real construct.
  *
  * `insert` is the signature skeleton dropped at the caret for the user to fill.
  */
@@ -19,10 +19,10 @@ export const FUNCTIONS: FunctionRef[] = [
   F({
     id: "interp",
     cat: "lookup",
-    name: "interp",
-    sig: "interp(vx, vy, x)",
+    name: "interp / Interp",
+    sig: "interp(vx, vy, x) · interp(s, vx, vy, x)",
     tag: "Lookup & data",
-    desc: "Linear interpolation of a value x against paired data vectors.",
+    desc: "Linear interpolation of x against paired data vectors; the 4-argument form evaluates a fit vector from cspline/regress/loess.",
     params: [
       ["vx", "vector", "Strictly increasing x-data (e.g. heights)."],
       ["vy", "vector", "Matching y-data (e.g. pressures)."],
@@ -38,7 +38,7 @@ export const FUNCTIONS: FunctionRef[] = [
         rows: [["10", "0.74"], ["15", "0.86"], ["20", "0.95"], ["30", "1.08"]],
         highlightRows: [1, 2],
       },
-      regions: ["qp := 0.86 kPa + (17 m - 15 m)/(20 m - 15 m) * (0.95 kPa - 0.86 kPa)"],
+      regions: ["qp := interp([10 m, 15 m, 20 m, 30 m], [0.74 kPa, 0.86 kPa, 0.95 kPa, 1.08 kPa], 17 m)"],
       units: ["kPa"],
       format: { decimals: 2, trailingZeros: true },
     },
@@ -66,10 +66,29 @@ export const FUNCTIONS: FunctionRef[] = [
         rows: [["12", "84.3", "800"], ["16", "157", "800"], ["20", "245", "800"]],
         highlightRows: [1],
       },
-      regions: ["A_s := 157 mm^2"],
+      regions: ["A_s := Vlookup(16 mm, [[12 mm, 84.3 mm^2], [16 mm, 157 mm^2], [20 mm, 245 mm^2]], 2)"],
     },
   }),
-  F({ id: "linterp", cat: "lookup", name: "linterp", sig: "linterp(vx, vy, x)", tag: "Lookup & data", desc: "Piecewise-linear interpolation that also extrapolates beyond the data.", params: [["vx", "vector", "x-data."], ["vy", "vector", "y-data."], ["x", "real", "Point to evaluate."]], units: "Result carries the units of vy.", related: ["interp", "Vlookup"], insert: "linterp(vx, vy, x)" }),
+  F({
+    id: "linterp",
+    cat: "lookup",
+    name: "linterp",
+    sig: "linterp(vx, vy, x)",
+    tag: "Lookup & data",
+    desc: "Piecewise-linear interpolation that also extrapolates beyond the data.",
+    params: [["vx", "vector", "x-data."], ["vy", "vector", "y-data."], ["x", "real", "Point to evaluate."]],
+    units: "Result carries the units of vy.",
+    related: ["interp", "Vlookup"],
+    insert: "linterp(vx, vy, x)",
+    example: {
+      caption: "Extrapolating a settlement trend one interval past the data:",
+      regions: ["s := linterp([1, 2, 3], [4 mm, 6 mm, 8 mm], 4)"],
+      units: ["mm"],
+    },
+  }),
+  F({ id: "hlookup", cat: "lookup", name: "Hlookup", sig: "Hlookup(value, table, row, [match])", tag: "Lookup & data", desc: "Finds a value in the first row of a table and returns a cell from the same column.", params: [["value", "real | string", "Value to search for in row 1."], ["table", "matrix", "The lookup range."], ["row", "integer", "Row index of the value to return."], ["[match]", "flag", "0 exact (default), 1 nearest-below, -1 nearest-above."]], units: "Returns the stored cell value with its units.", related: ["vlookup", "match"], insert: "Hlookup(value, table, row)" }),
+  F({ id: "index-fn", cat: "lookup", name: "INDEX", sig: "INDEX(table, i, [j])", tag: "Lookup & data", desc: "The element at row i, column j of a table (1-based); INDEX(v, i) for a vector.", params: [["table", "matrix", "Source range."], ["i", "integer", "Row."], ["[j]", "integer", "Column (default 1)."]], units: "Returns the stored value with its units.", related: ["match", "vlookup"], insert: "INDEX(table, i, j)", example: { caption: "Picking the second load case from a vector:", regions: ["P := INDEX([120 kN, 150 kN, 90 kN], 2)"] } }),
+  F({ id: "match", cat: "lookup", name: "Match", sig: "Match(value, vector, [match])", tag: "Lookup & data", desc: "The 1-based position of a value in a vector.", params: [["value", "any", "Value to find."], ["vector", "vector", "Values searched."], ["[match]", "flag", "0 exact (default), 1 nearest-below, -1 nearest-above."]], units: "Dimensionless position; the search compares dimensionally.", related: ["index-fn", "vlookup"], insert: "Match(value, vector)", example: { caption: "Finding which row a 16 mm bolt occupies:", regions: ["row := Match(16 mm, [12 mm, 16 mm, 20 mm])"] } }),
 
   /* ---- math & trig ---- */
   F({
@@ -216,6 +235,89 @@ export const FUNCTIONS: FunctionRef[] = [
   }),
   F({ id: "median", cat: "stats", name: "median", sig: "median(A)", tag: "Statistics", desc: "Median (middle value) of a data set.", params: [["A", "vector | matrix", "Data."]], units: "Keeps the unit of the data.", related: ["mean", "std"], insert: "median(A)" }),
   F({ id: "std", cat: "stats", name: "std", sig: "std(A)", tag: "Statistics", desc: "Standard deviation of a data set.", params: [["A", "vector | matrix", "Data."]], units: "Keeps the unit of the data.", related: ["mean", "median"], insert: "std(A)" }),
+  F({
+    id: "var-pop",
+    cat: "stats",
+    name: "var / Var",
+    sig: "var(A) · Var(A)",
+    tag: "Statistics",
+    desc: "Variance of a data set — lowercase var divides by n (population), capital Var by n−1 (sample), Mathcad's case pair.",
+    params: [["A", "vector", "Data."]],
+    units: "Carries the square of the data's unit.",
+    related: ["stdev-pop", "cvar", "std"],
+    insert: "Var(A)",
+    example: { caption: "Population vs sample variance of the same data:", regions: ["p := var([2, 4, 4, 4, 5, 5, 7, 9])", "s := Var([2, 4, 4, 4, 5, 5, 7, 9])"] },
+  }),
+  F({ id: "stdev-pop", cat: "stats", name: "stdev / Stdev", sig: "stdev(A) · Stdev(A)", tag: "Statistics", desc: "Standard deviation — lowercase is population (÷ n), capital is sample (÷ n−1).", params: [["A", "vector", "Data."]], units: "Keeps the unit of the data.", related: ["var-pop", "std"], insert: "Stdev(A)" }),
+  F({ id: "corr", cat: "stats", name: "corr", sig: "corr(A, B)", tag: "Statistics", desc: "Pearson correlation coefficient of two paired data vectors.", params: [["A", "vector", "First data set."], ["B", "vector", "Second data set, same length."]], units: "Dimensionless, between -1 and 1.", related: ["cvar", "mean"], insert: "corr(A, B)" }),
+  F({ id: "cvar", cat: "stats", name: "cvar", sig: "cvar(A, B)", tag: "Statistics", desc: "Population covariance of two paired data vectors.", params: [["A", "vector", "First data set."], ["B", "vector", "Second data set, same length."]], units: "Carries unit(A) · unit(B).", related: ["var-pop", "corr"], insert: "cvar(A, B)" }),
+  F({ id: "skew", cat: "stats", name: "skew", sig: "skew(A)", tag: "Statistics", desc: "Sample skewness — the asymmetry of the data's distribution.", params: [["A", "vector", "At least three values."]], units: "Dimensionless.", related: ["kurt", "stdev-pop"], insert: "skew(A)" }),
+  F({ id: "kurt", cat: "stats", name: "kurt", sig: "kurt(A)", tag: "Statistics", desc: "Sample excess kurtosis — the weight of the distribution's tails.", params: [["A", "vector", "At least four values."]], units: "Dimensionless.", related: ["skew", "stdev-pop"], insert: "kurt(A)" }),
+  F({ id: "gmean", cat: "stats", name: "gmean / GEOMEAN", sig: "gmean(A)", tag: "Statistics", desc: "Geometric mean of positive data (Mathcad name for GEOMEAN).", params: [["A", "vector", "Positive values."]], units: "Keeps the unit of the data.", related: ["hmean", "mean"], insert: "gmean(A)" }),
+  F({ id: "hmean", cat: "stats", name: "hmean / HARMEAN", sig: "hmean(A)", tag: "Statistics", desc: "Harmonic mean of positive data (Mathcad name for HARMEAN).", params: [["A", "vector", "Positive values."]], units: "Keeps the unit of the data.", related: ["gmean", "mean"], insert: "hmean(A)" }),
+  F({ id: "hist", cat: "stats", name: "hist", sig: "hist(intervals, data)", tag: "Statistics", desc: "Counts data points falling in each interval between the given bin edges.", params: [["intervals", "vector", "Ascending bin edges."], ["data", "vector", "Values to bin."]], units: "Counts are dimensionless; edges and data compare dimensionally.", related: ["histogram", "median"], insert: "hist(intervals, data)", example: { caption: "Two bins over [0, 1, 2]:", regions: ["counts := hist([0, 1, 2], [0.5, 1.5, 1.7])"] } }),
+  F({ id: "histogram", cat: "stats", name: "histogram", sig: "histogram(n, data)", tag: "Statistics", desc: "Splits the data range into n equal bins and returns [midpoint, count] rows — ready to plot.", params: [["n", "integer", "Number of bins."], ["data", "vector", "Values to bin."]], units: "Midpoints keep the data's unit.", related: ["hist", "median"], insert: "histogram(n, data)" }),
+
+
+  /* ---- special functions ---- */
+  F({ id: "gamma-fn", cat: "special", name: "gamma", sig: "gamma(x)", tag: "Special", desc: "The gamma function Γ(x) — the continuous factorial (Γ(n+1) = n!).", params: [["x", "real", "Argument (poles at 0, −1, −2, …)."]], units: "Dimensionless.", related: ["lngamma", "erfc"], insert: "gamma(x)" }),
+  F({ id: "lngamma", cat: "special", name: "lnGamma", sig: "lnGamma(x)", tag: "Special", desc: "Natural log of the gamma function — factorials without overflow (lnGamma(n+1) = ln n!).", params: [["x", "real > 0", "Argument."]], units: "Dimensionless.", related: ["gamma-fn", "erfc"], insert: "lnGamma(x)", example: { caption: "ln 9! via the gamma function:", regions: ["L := lnGamma(10)"] } }),
+  F({ id: "erfc", cat: "special", name: "erfc", sig: "erfc(x)", tag: "Special", desc: "Complementary error function 1 − erf(x), precise deep into the tail.", params: [["x", "real", "Argument."]], units: "Dimensionless.", related: ["erfinv", "lngamma"], insert: "erfc(x)" }),
+  F({ id: "erfinv", cat: "special", name: "erfinv", sig: "erfinv(p)", tag: "Special", desc: "Inverse error function: erf(erfinv(p)) = p.", params: [["p", "real in (−1, 1)", "Value to invert."]], units: "Dimensionless.", related: ["erfc", "pnorm-dist"], insert: "erfinv(p)" }),
+  F({ id: "ibeta-fn", cat: "special", name: "ibeta", sig: "ibeta(a, b, x)", tag: "Special", desc: "Regularized incomplete beta function Iₓ(a, b) — the backbone of the t, F, and binomial CDFs.", params: [["a", "real > 0", "First shape."], ["b", "real > 0", "Second shape."], ["x", "real in [0, 1]", "Upper limit."]], units: "Dimensionless.", related: ["lngamma", "pt-dist"], insert: "ibeta(a, b, x)" }),
+  F({ id: "besselj", cat: "special", name: "J0 / J1 / Jn", sig: "J0(x) · J1(x) · Jn(n, x)", tag: "Special", desc: "Bessel functions of the first kind (vibrating membranes, wave propagation). ~1e-7 accuracy.", params: [["n", "integer ≥ 0", "Order (Jn)."], ["x", "real", "Argument."]], units: "Dimensionless.", related: ["bessely", "besseli"], insert: "J0(x)", example: { caption: "First-kind Bessel at x = 1:", regions: ["j := J0(1)"] } }),
+  F({ id: "bessely", cat: "special", name: "Y0 / Y1 / Yn", sig: "Y0(x) · Y1(x) · Yn(n, x)", tag: "Special", desc: "Bessel functions of the second kind (x > 0). ~1e-7 accuracy.", params: [["n", "integer ≥ 0", "Order (Yn)."], ["x", "real > 0", "Argument."]], units: "Dimensionless.", related: ["besselj", "besselk"], insert: "Y0(x)" }),
+  F({ id: "besseli", cat: "special", name: "I0 / I1 / In", sig: "I0(x) · I1(x) · In(n, x)", tag: "Special", desc: "Modified Bessel functions of the first kind (heat conduction, fins). ~1e-7 accuracy.", params: [["n", "integer ≥ 0", "Order (In)."], ["x", "real", "Argument."]], units: "Dimensionless.", related: ["besselk", "besselj"], insert: "I0(x)" }),
+  F({ id: "besselk", cat: "special", name: "K0 / K1 / Kn", sig: "K0(x) · K1(x) · Kn(n, x)", tag: "Special", desc: "Modified Bessel functions of the second kind (x > 0). ~1e-7 accuracy.", params: [["n", "integer ≥ 0", "Order (Kn)."], ["x", "real > 0", "Argument."]], units: "Dimensionless.", related: ["besseli", "bessely"], insert: "K0(x)" }),
+  F({ id: "sphbessel", cat: "special", name: "js / ys", sig: "js(n, x) · ys(n, x)", tag: "Special", desc: "Spherical Bessel functions (scattering, spherical waves).", params: [["n", "integer ≥ 0", "Order."], ["x", "real", "Argument (x > 0 for ys)."]], units: "Dimensionless.", related: ["besselj", "bessely"], insert: "js(n, x)" }),
+
+  /* ---- probability distributions (d/p/q/r scheme) ---- */
+  F({ id: "pnorm-dist", cat: "probability", name: "dnorm / pnorm / qnorm / rnorm", sig: "pnorm(x, μ, σ) · qnorm(p, μ, σ) · rnorm(m, μ, σ)", tag: "Probability", desc: "Normal distribution: density, CDF, quantile, and m random draws. The workhorse of load and resistance statistics.", params: [["x / p / m", "real", "Point, probability, or draw count."], ["μ", "real", "Mean."], ["σ", "real > 0", "Standard deviation."]], units: "Dimensionless.", related: ["plnorm-dist", "pt-dist", "cnorm-fn"], insert: "pnorm(x, 0, 1)", example: { caption: "The classic 97.5% point:", regions: ["z := qnorm(0.975, 0, 1)"], format: { decimals: 3 } } }),
+  F({ id: "cnorm-fn", cat: "probability", name: "cnorm", sig: "cnorm(x)", tag: "Probability", desc: "Standard-normal CDF, cnorm(x) = pnorm(x, 0, 1).", params: [["x", "real", "Point."]], units: "Dimensionless.", related: ["pnorm-dist"], insert: "cnorm(x)" }),
+  F({ id: "plnorm-dist", cat: "probability", name: "dlnorm / plnorm / qlnorm / rlnorm", sig: "plnorm(x, μ, σ)", tag: "Probability", desc: "Lognormal distribution (μ, σ of the underlying normal).", params: [["x", "real > 0", "Point."], ["μ, σ", "real", "Log-mean and log-sd (σ > 0)."]], units: "Dimensionless.", related: ["pnorm-dist"], insert: "plnorm(x, 0, 1)" }),
+  F({ id: "pt-dist", cat: "probability", name: "dt / pt / qt / rt", sig: "pt(x, d) · qt(p, d)", tag: "Probability", desc: "Student's t distribution with d degrees of freedom.", params: [["x / p", "real", "Point or probability."], ["d", "real > 0", "Degrees of freedom."]], units: "Dimensionless.", related: ["pnorm-dist", "pF-dist"], insert: "qt(0.975, d)", example: { caption: "Two-sided 95% t factor for 10 samples:", regions: ["t := qt(0.975, 10)"], format: { decimals: 3 } } }),
+  F({ id: "pchisq-dist", cat: "probability", name: "dchisq / pchisq / qchisq / rchisq", sig: "pchisq(x, d) · qchisq(p, d)", tag: "Probability", desc: "Chi-squared distribution with d degrees of freedom.", params: [["x / p", "real", "Point or probability."], ["d", "real > 0", "Degrees of freedom."]], units: "Dimensionless.", related: ["pgamma-dist", "pF-dist"], insert: "qchisq(0.95, d)" }),
+  F({ id: "pF-dist", cat: "probability", name: "dF / pF / qF / rF", sig: "pF(x, d1, d2) · qF(p, d1, d2)", tag: "Probability", desc: "F distribution (variance ratios, ANOVA).", params: [["x / p", "real", "Point or probability."], ["d1, d2", "real > 0", "Degrees of freedom."]], units: "Dimensionless.", related: ["pt-dist", "pchisq-dist"], insert: "qF(0.95, d1, d2)" }),
+  F({ id: "pgamma-dist", cat: "probability", name: "dgamma / pgamma / qgamma / rgamma", sig: "pgamma(x, s)", tag: "Probability", desc: "Gamma distribution with shape s (unit scale).", params: [["x / p", "real", "Point or probability."], ["s", "real > 0", "Shape."]], units: "Dimensionless.", related: ["pchisq-dist", "pexp-dist"], insert: "pgamma(x, s)" }),
+  F({ id: "pbeta-dist", cat: "probability", name: "dbeta / pbeta / qbeta / rbeta", sig: "pbeta(x, s1, s2)", tag: "Probability", desc: "Beta distribution on [0, 1].", params: [["x / p", "real", "Point or probability."], ["s1, s2", "real > 0", "Shapes."]], units: "Dimensionless.", related: ["ibeta-fn", "pgamma-dist"], insert: "pbeta(x, s1, s2)" }),
+  F({ id: "pexp-dist", cat: "probability", name: "dexp / pexp / qexp / rexp", sig: "pexp(x, r)", tag: "Probability", desc: "Exponential distribution with rate r.", params: [["x / p", "real", "Point or probability."], ["r", "real > 0", "Rate."]], units: "Dimensionless.", related: ["pgamma-dist", "pweibull-dist"], insert: "pexp(x, r)" }),
+  F({ id: "pweibull-dist", cat: "probability", name: "dweibull / pweibull / qweibull / rweibull", sig: "pweibull(x, s, [scale])", tag: "Probability", desc: "Weibull distribution (fatigue life, wind speeds): shape s, optional scale (default 1).", params: [["x / p", "real", "Point or probability."], ["s", "real > 0", "Shape."], ["[scale]", "real > 0", "Scale (default 1)."]], units: "Dimensionless.", related: ["pexp-dist", "plnorm-dist"], insert: "pweibull(x, s, 1)" }),
+  F({ id: "punif-dist", cat: "probability", name: "dunif / punif / qunif / runif", sig: "punif(x, a, b)", tag: "Probability", desc: "Uniform distribution on [a, b].", params: [["x / p", "real", "Point or probability."], ["a, b", "real", "Bounds, a < b."]], units: "Dimensionless.", related: ["rnd-fn"], insert: "punif(x, a, b)" }),
+  F({ id: "plogis-dist", cat: "probability", name: "dlogis / plogis / qlogis / rlogis", sig: "plogis(x, l, s)", tag: "Probability", desc: "Logistic distribution (location l, scale s).", params: [["x / p", "real", "Point or probability."], ["l, s", "real", "Location and scale (s > 0)."]], units: "Dimensionless.", related: ["pnorm-dist"], insert: "plogis(x, l, s)" }),
+  F({ id: "pcauchy-dist", cat: "probability", name: "dcauchy / pcauchy / qcauchy / rcauchy", sig: "pcauchy(x, l, s)", tag: "Probability", desc: "Cauchy distribution (location l, scale s).", params: [["x / p", "real", "Point or probability."], ["l, s", "real", "Location and scale (s > 0)."]], units: "Dimensionless.", related: ["pt-dist"], insert: "pcauchy(x, l, s)" }),
+  F({ id: "pbinom-dist", cat: "probability", name: "dbinom / pbinom / qbinom / rbinom", sig: "pbinom(k, n, p)", tag: "Probability", desc: "Binomial distribution: k successes in n trials at probability p.", params: [["k", "integer", "Success count."], ["n", "integer ≥ 0", "Trials."], ["p", "real in [0, 1]", "Success probability."]], units: "Dimensionless.", related: ["ppois-dist", "pnbinom-dist"], insert: "pbinom(k, n, p)" }),
+  F({ id: "ppois-dist", cat: "probability", name: "dpois / ppois / qpois / rpois", sig: "ppois(k, λ)", tag: "Probability", desc: "Poisson distribution with rate λ (arrivals, defect counts).", params: [["k", "integer ≥ 0", "Event count."], ["λ", "real > 0", "Rate."]], units: "Dimensionless.", related: ["pbinom-dist", "pexp-dist"], insert: "ppois(k, lambda)" }),
+  F({ id: "pgeom-dist", cat: "probability", name: "dgeom / pgeom / qgeom / rgeom", sig: "pgeom(k, p)", tag: "Probability", desc: "Geometric distribution: failures before the first success.", params: [["k", "integer ≥ 0", "Failure count."], ["p", "real in (0, 1]", "Success probability."]], units: "Dimensionless.", related: ["pnbinom-dist", "pbinom-dist"], insert: "pgeom(k, p)" }),
+  F({ id: "pnbinom-dist", cat: "probability", name: "dnbinom / pnbinom / qnbinom / rnbinom", sig: "pnbinom(k, n, p)", tag: "Probability", desc: "Negative binomial: failures before the n-th success.", params: [["k", "integer ≥ 0", "Failure count."], ["n", "real > 0", "Successes required."], ["p", "real in (0, 1]", "Success probability."]], units: "Dimensionless.", related: ["pgeom-dist", "pbinom-dist"], insert: "pnbinom(k, n, p)" }),
+  F({ id: "phypergeom-dist", cat: "probability", name: "dhypergeom / phypergeom / qhypergeom / rhypergeom", sig: "phypergeom(m, a, b, n)", tag: "Probability", desc: "Hypergeometric: m successes drawing n from a successes + b failures (sampling without replacement).", params: [["m", "integer", "Successes in the sample."], ["a, b", "integer ≥ 0", "Successes / failures in the population."], ["n", "integer ≥ 0", "Sample size."]], units: "Dimensionless.", related: ["pbinom-dist"], insert: "phypergeom(m, a, b, n)" }),
+  F({ id: "rnd-fn", cat: "probability", name: "rnd / seed", sig: "rnd(x) · seed(n)", tag: "Probability", desc: "Uniform random number on [0, x). Deterministic: every recalculation starts from the same seed, and seed(n) re-seeds mid-sheet.", params: [["x", "real > 0", "Upper bound."], ["n", "integer", "Seed value."]], units: "Dimensionless.", related: ["punif-dist", "pnorm-dist"], insert: "rnd(1)" }),
+
+
+  /* ---- curve fitting & smoothing ---- */
+  F({ id: "line-fit", cat: "fitting", name: "line / slope / intercept / stderr", sig: "line(vx, vy) · slope(vx, vy) · intercept(vx, vy) · stderr(vx, vy)", tag: "Fitting", desc: "Least-squares line: line returns [intercept, slope]; stderr is the standard error of the y-estimate. Unit-aware — the slope carries unit(y)/unit(x).", params: [["vx, vy", "vector", "Paired data."]], units: "Slope: unit(y)/unit(x); intercept and stderr: unit(y).", related: ["medfit", "regress", "linfit"], insert: "slope(vx, vy)", example: { caption: "Stiffness from a load–deflection test:", regions: ["k := slope([1 mm, 2 mm, 3 mm], [3 kN, 5 kN, 7 kN])"] } }),
+  F({ id: "medfit", cat: "fitting", name: "medfit", sig: "medfit(vx, vy)", tag: "Fitting", desc: "Median–median (outlier-resistant) line → [intercept, slope].", params: [["vx, vy", "vector", "Paired data (≥ 3 points)."]], units: "Same unit flow as line.", related: ["line-fit", "loess-fn"], insert: "medfit(vx, vy)" }),
+  F({ id: "linfit", cat: "fitting", name: "linfit", sig: "linfit(vx, vy, F)", tag: "Fitting", desc: "Least-squares coefficients c so Σ cᵢ·Fᵢ(x) fits the data, for a user basis F(x) := [f1(x), f2(x), …].", params: [["vx, vy", "vector", "Paired data (plain numbers)."], ["F", "function", "Returns the basis-function vector at x."]], units: "Plain numbers — strip units first.", related: ["genfit", "regress", "line-fit"], insert: "linfit(vx, vy, F)" }),
+  F({ id: "genfit", cat: "fitting", name: "genfit", sig: "genfit(vx, vy, vg, F)", tag: "Fitting", desc: "Nonlinear least squares: fits the parameters u of y = F(x, u) from the guess vector vg (Levenberg–Marquardt).", params: [["vx, vy", "vector", "Paired data (plain numbers)."], ["vg", "vector", "Starting guess for the parameters."], ["F", "function", "Model F(x, u)."]], units: "Plain numbers — strip units first.", related: ["linfit", "expfit"], insert: "genfit(vx, vy, vg, F)" }),
+  F({ id: "expfit", cat: "fitting", name: "expfit / lgsfit / pwrfit / logfit / sinfit", sig: "expfit(vx, vy, [vg])", tag: "Fitting", desc: "Named 3-parameter models: a·e^(bx)+c, a/(1+b·e^(−cx)), a·x^b+c, a·ln(x+b)+c, a·sin(x+b)+c. Returns [a, b, c].", params: [["vx, vy", "vector", "Paired data (plain numbers)."], ["[vg]", "vector", "Optional [a, b, c] starting guess."]], units: "Plain numbers — strip units first.", related: ["genfit", "linfit"], insert: "expfit(vx, vy, [1, 0.1, 0])" }),
+  F({ id: "regress-fn", cat: "fitting", name: "regress", sig: "regress(vx, vy, k)", tag: "Fitting", desc: "Degree-k polynomial regression → a fit vector for interp(s, vx, vy, x).", params: [["vx, vy", "vector", "Paired data (plain numbers)."], ["k", "integer ≥ 1", "Polynomial degree."]], units: "Plain numbers.", related: ["interp", "cspline-fn", "loess-fn"], insert: "regress(vx, vy, 2)", example: { caption: "Quadratic fit evaluated at 2.5:", regions: ["y := interp(regress([0, 1, 2, 3, 4], [3, 2, 3, 6, 11], 2), [0, 1, 2, 3, 4], [3, 2, 3, 6, 11], 2.5)"] } }),
+  F({ id: "loess-fn", cat: "fitting", name: "loess", sig: "loess(vx, vy, span)", tag: "Fitting", desc: "Locally weighted regression → a fit vector for interp; span sets the fraction of data in each local fit.", params: [["vx, vy", "vector", "Paired data, vx ascending."], ["span", "real > 0", "Local window fraction (e.g. 0.75)."]], units: "Plain numbers.", related: ["regress-fn", "ksmooth"], insert: "loess(vx, vy, 0.75)" }),
+  F({ id: "cspline-fn", cat: "fitting", name: "cspline / pspline / lspline", sig: "cspline(vx, vy) · pspline(vx, vy) · lspline(vx, vy)", tag: "Fitting", desc: "Cubic-spline fit vectors with cubic / parabolic / linear end conditions, evaluated by interp(s, vx, vy, x).", params: [["vx, vy", "vector", "Paired data, vx strictly increasing (≥ 3 points)."]], units: "Plain numbers.", related: ["interp", "regress-fn"], insert: "cspline(vx, vy)", example: { caption: "Spline through a moment diagram, evaluated between nodes:", regions: ["M := interp(cspline([0, 1, 2, 3], [0, 1, 8, 27]), [0, 1, 2, 3], [0, 1, 8, 27], 1.5)"] } }),
+  F({ id: "ksmooth", cat: "fitting", name: "ksmooth / medsmooth / supsmooth", sig: "ksmooth(vx, vy, b) · medsmooth(vy, n) · supsmooth(vx, vy)", tag: "Fitting", desc: "Smoothers: Gaussian kernel (bandwidth b), running median (odd window n), and a fixed-span locally linear smoother (supsmooth approximates Friedman's variable-span method).", params: [["vx, vy", "vector", "Data."], ["b / n", "real / odd integer", "Bandwidth or window."]], units: "The smoothed vector keeps vy's unit.", related: ["loess-fn", "medfit"], insert: "ksmooth(vx, vy, b)" }),
+
+  /* ---- signal / FFT ---- */
+  F({ id: "fft-fn", cat: "signal", name: "fft / ifft", sig: "fft(v) · ifft(c)", tag: "Signal", desc: "Fast Fourier transform of a real 2ⁿ signal with symmetric 1/√N normalization; fft returns the N/2+1 non-redundant coefficients and ifft inverts them.", params: [["v", "vector", "Real signal, length 2ⁿ."], ["c", "vector", "Coefficients from fft."]], units: "Plain numbers.", related: ["FFT-fn", "cfft-fn"], insert: "fft(v)", example: { caption: "Round-tripping a signal through the transform:", regions: ["v := ifft(fft([1, 2, 3, 4, 3, 2, 1, 0]))"] } }),
+  F({ id: "FFT-fn", cat: "signal", name: "FFT / IFFT", sig: "FFT(v) · IFFT(c)", tag: "Signal", desc: "Same shapes as fft/ifft with the electrical-engineering 1/N normalization on the forward transform.", params: [["v", "vector", "Real signal, length 2ⁿ."], ["c", "vector", "Coefficients from FFT."]], units: "Plain numbers.", related: ["fft-fn", "cfft-fn"], insert: "FFT(v)" }),
+  F({ id: "cfft-fn", cat: "signal", name: "cfft / icfft / CFFT / ICFFT", sig: "cfft(v) · icfft(c)", tag: "Signal", desc: "Complex Fourier transforms for any signal length; lowercase 1/√N symmetric, uppercase 1/N forward.", params: [["v", "vector", "Complex or real signal, any length."]], units: "Plain numbers.", related: ["fft-fn", "FFT-fn"], insert: "cfft(v)" }),
+
+
+  /* ---- finance ---- */
+  F({ id: "fv-fn", cat: "finance", name: "fv / pv / pmt / nper / rate", sig: "fv(rate, nper, pmt, [pv]) · pmt(rate, nper, pv, [fv]) …", tag: "Finance", desc: "Time-value-of-money: future/present value, payment, period count, and the solved per-period rate. Spreadsheet sign convention (outflows negative).", params: [["rate", "real", "Per-period interest rate."], ["nper", "real", "Number of periods."], ["pmt / pv / fv", "real", "Payment, present, future value."]], units: "Plain numbers (currency-agnostic).", related: ["npv-fn", "ipmt-fn"], insert: "pmt(rate, nper, pv)", example: { caption: "Monthly payment on 300 000 over 30 years at 6% APR:", regions: ["M := pmt(0.06 / 12, 360, 300000)"], format: { decimals: 2 } } }),
+  F({ id: "npv-fn", cat: "finance", name: "npv / irr / mirr", sig: "npv(rate, v) · irr(v) · mirr(v, rf, rr)", tag: "Finance", desc: "Cash-flow analysis: net present value, internal rate of return, and modified IRR with separate finance/reinvest rates.", params: [["rate / rf / rr", "real", "Discount, finance, reinvest rates."], ["v", "vector", "Cash flows (irr: c0 at time zero; npv: first flow one period out)."]], units: "Plain numbers.", related: ["fv-fn", "ipmt-fn"], insert: "irr(v)", example: { caption: "Return of a −1000 outlay paying 500 for 3 years:", regions: ["r := irr([-1000, 500, 500, 500])"], format: { decimals: 4 } } }),
+  F({ id: "ipmt-fn", cat: "finance", name: "ipmt / ppmt", sig: "ipmt(rate, per, nper, pv, [fv]) · ppmt(…)", tag: "Finance", desc: "Interest and principal portions of payment number per of an amortizing loan.", params: [["rate", "real", "Per-period rate."], ["per", "integer", "Payment number (1-based)."], ["nper / pv / [fv]", "real", "Loan shape."]], units: "Plain numbers.", related: ["fv-fn", "npv-fn"], insert: "ipmt(rate, 1, nper, pv)" }),
+
+  /* ---- file access ---- */
+  F({ id: "readprn", cat: "fileio", name: "READPRN / READEXCEL / READFILE", sig: 'READPRN("name")', tag: "File access", desc: "Reads a worksheet attachment (delimited text or spreadsheet) as a matrix. The app loads attachments before recalculation; the read itself is instant and deterministic.", params: [["name", "string", "The attachment's file name."]], units: "Values come in as stored (numbers/text).", related: ["writeprn", "vlookup"], insert: 'READPRN("data.csv")' }),
+  F({ id: "writeprn", cat: "fileio", name: "WRITEPRN", sig: 'WRITEPRN("name", M)', tag: "File access", desc: "Queues a matrix for export under the given name (written out after the pass) and returns it unchanged.", params: [["name", "string", "Output file name."], ["M", "matrix", "Data to write."]], units: "Pass-through.", related: ["readprn"], insert: 'WRITEPRN("out.csv", M)' }),
 
   /* ---- solving ---- */
   F({
@@ -230,18 +332,33 @@ export const FUNCTIONS: FunctionRef[] = [
       ["x", "variable", "The unknown, with a guess value."],
       ["[a, b]", "real", "Optional bracketing interval."],
     ],
-    units: "x keeps the units of its guess; f is evaluated dimensionally at each step.",
+    units: "x keeps the units of its guess or bracket; f is evaluated dimensionally at each step.",
     related: ["polyroots", "minimize", "Odesolve"],
-    insert: "root(f(x), x)",
+    insert: "root(f(x), x, a, b)",
     example: {
-      caption: "x = 2 solves x² − 5x + 6 = 0 — substituting it back returns zero:",
-      regions: ["x := 2", "f := x^2 - 5*x + 6"],
+      caption: "The positive root of x² − 5x + 6 nearest the bracket [1.5, 2.5]:",
+      regions: ["x := root(x^2 - 5 x + 6, x, 1.5, 2.5)"],
       format: { decimals: 2 },
       tone: "pass",
     },
   }),
-  F({ id: "minimize", cat: "solving", name: "minimize", sig: "minimize(f, x₀)", tag: "Solving", desc: "Finds the x that minimises f, starting from guess x₀.", params: [["f", "expression", "Objective function."], ["x₀", "real | vector", "Starting guess."]], units: "x₀ sets the units of the optimisation variable.", related: ["root", "polyroots"], insert: "minimize(f, x0)" }),
-  F({ id: "polyroots", cat: "solving", name: "polyroots", sig: "polyroots(v)", tag: "Solving", desc: "All roots of a polynomial given its coefficient vector.", params: [["v", "vector", "Coefficients, highest power first."]], units: "Coefficients should be dimensionally consistent.", related: ["root", "minimize"], insert: "polyroots(v)" }),
+  F({ id: "minimize", cat: "solving", name: "minimize", sig: "minimize(f, x₀)", tag: "Solving", desc: "Solve-block algorithm: finds the x that minimises f, starting from guess x₀ (insert a Solve block).", params: [["f", "expression", "Objective function."], ["x₀", "real | vector", "Starting guess."]], units: "x₀ sets the units of the optimisation variable.", related: ["root", "polyroots"], insert: "minimize(f, x0)" }),
+  F({
+    id: "polyroots",
+    cat: "solving",
+    name: "polyroots",
+    sig: "polyroots(v)",
+    tag: "Solving",
+    desc: "All roots of a polynomial — real and complex — from its ascending coefficient vector.",
+    params: [["v", "vector", "Coefficients [a₀, a₁, …], constant term first."]],
+    units: "Coefficients must be unitless; divide the polynomial through by its units first.",
+    related: ["root", "minimize"],
+    insert: "polyroots(v)",
+    example: {
+      caption: "Both roots of x² − 3x + 2, from its coefficients [2, −3, 1]:",
+      regions: ["r := polyroots([2, -3, 1])"],
+    },
+  }),
   F({ id: "odesolve", cat: "solving", name: "Odesolve", sig: "Odesolve(x, b, [steps])", tag: "Solving", desc: "Solves an ODE defined in a solve block over [0, b].", params: [["x", "variable", "Independent variable."], ["b", "real", "Upper limit of the solution interval."], ["[steps]", "integer", "Optional number of integration steps."]], units: "Solution and derivatives track the units declared in the solve block.", related: ["root", "polyroots"], insert: "Odesolve(x, b)" }),
 
   /* ---- matrix & vector ---- */
@@ -284,16 +401,62 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ["x := lsolve([[2, 1], [1, 3]], [3, 5])"],
     },
   }),
+  F({ id: "rows", cat: "matrix", name: "rows / cols", sig: "rows(M) · cols(M)", tag: "Matrix & vector", desc: "Number of rows / columns in a matrix.", params: [["M", "matrix", "Input matrix or vector."]], units: "Dimensionless counts.", related: ["length-fn", "last"], insert: "rows(M)" }),
+  F({ id: "length-fn", cat: "matrix", name: "length", sig: "length(v)", tag: "Matrix & vector", desc: "Number of elements in a vector.", params: [["v", "vector", "Input vector."]], units: "Dimensionless count.", related: ["rows", "last"], insert: "length(v)" }),
+  F({ id: "last", cat: "matrix", name: "last", sig: "last(v)", tag: "Matrix & vector", desc: "The final element of a vector.", params: [["v", "vector", "Input vector."]], units: "Keeps the element's unit.", related: ["length-fn", "rows"], insert: "last(v)" }),
+  F({ id: "augment", cat: "matrix", name: "augment", sig: "augment(A, B, …)", tag: "Matrix & vector", desc: "Joins matrices side by side (same row count); vectors join as columns.", params: [["A, B, …", "matrix", "Matrices with equal row counts."]], units: "Element units pass through.", related: ["stack", "submatrix"], insert: "augment(A, B)", example: { caption: "Pairing diameters with areas as table columns:", regions: ["T := augment([12 mm, 16 mm], [84.3 mm^2, 157 mm^2])"] } }),
+  F({ id: "stack", cat: "matrix", name: "stack", sig: "stack(A, B, …)", tag: "Matrix & vector", desc: "Stacks matrices on top of each other (same column count).", params: [["A, B, …", "matrix", "Matrices with equal column counts."]], units: "Element units pass through.", related: ["augment", "submatrix"], insert: "stack(A, B)" }),
+  F({ id: "submatrix", cat: "matrix", name: "submatrix", sig: "submatrix(A, ir, jr, ic, jc)", tag: "Matrix & vector", desc: "The block of A from rows ir–jr and columns ic–jc (1-based, inclusive).", params: [["A", "matrix", "Source matrix."], ["ir, jr", "integer", "First and last row."], ["ic, jc", "integer", "First and last column."]], units: "Element units pass through.", related: ["augment", "stack"], insert: "submatrix(A, 1, 2, 1, 2)" }),
+  F({ id: "sort", cat: "matrix", name: "sort", sig: "sort(v)", tag: "Matrix & vector", desc: "Vector sorted ascending — unit-aware, so 50 cm sorts before 1 m.", params: [["v", "vector", "Values to sort."]], units: "Elements keep their units; ordering compares dimensionally.", related: ["csort", "reverse"], insert: "sort(v)" }),
+  F({ id: "csort", cat: "matrix", name: "csort / rsort", sig: "csort(M, j) · rsort(M, i)", tag: "Matrix & vector", desc: "Reorders whole rows so column j ascends (csort), or whole columns so row i ascends (rsort).", params: [["M", "matrix", "Data."], ["j / i", "integer", "Key column / key row (1-based)."]], units: "Rows and columns move intact with their units.", related: ["sort", "reverse"], insert: "csort(M, 1)" }),
+  F({ id: "reverse", cat: "matrix", name: "reverse", sig: "reverse(v)", tag: "Matrix & vector", desc: "Vector elements (or matrix rows) in reverse order.", params: [["v", "vector | matrix", "Input."]], units: "Element units pass through.", related: ["sort", "csort"], insert: "reverse(v)" }),
+  F({ id: "rank", cat: "matrix", name: "rank", sig: "rank(M)", tag: "Matrix & vector", desc: "The number of linearly independent rows (via singular values).", params: [["M", "matrix", "Input matrix."]], units: "Dimensionless count.", related: ["svds", "det"], insert: "rank(M)" }),
+  F({ id: "tr", cat: "matrix", name: "tr", sig: "tr(M)", tag: "Matrix & vector", desc: "Trace — the sum of the main diagonal of a square matrix.", params: [["M", "matrix", "Square matrix."]], units: "Keeps the diagonal's unit.", related: ["det", "rank"], insert: "tr(M)" }),
+  F({ id: "geninv", cat: "matrix", name: "geninv", sig: "geninv(M)", tag: "Matrix & vector", desc: "Moore–Penrose pseudoinverse — the least-squares inverse of any (even non-square) matrix.", params: [["M", "matrix", "Input matrix with one consistent unit, or unitless."]], units: "The unit inverts, like inv.", related: ["inv", "svds"], insert: "geninv(M)" }),
+  F({ id: "svds", cat: "matrix", name: "svds / svd", sig: "svds(M) · svd(M)", tag: "Matrix & vector", desc: "Singular values, descending (svds); svd returns the stacked factors [U; V] with M = U·diag(svds)·Vᵀ.", params: [["M", "matrix", "Input matrix."]], units: "Singular values carry the matrix's unit; U and V are dimensionless.", related: ["rank", "eigenvalues", "geninv"], insert: "svds(M)" }),
+  F({ id: "norms", cat: "matrix", name: "norm1 / norm2 / norme / normi", sig: "norm1(M) · norm2(M) · norme(M) · normi(M)", tag: "Matrix & vector", desc: "Matrix / vector norms: max column sum, largest singular value, Frobenius, max row sum.", params: [["M", "matrix | vector", "Input."]], units: "Each norm carries the element unit.", related: ["svds", "rank"], insert: "norm2(M)" }),
+  F({ id: "cholesky", cat: "matrix", name: "cholesky", sig: "cholesky(M)", tag: "Matrix & vector", desc: "The lower-triangular L with L·Lᵀ = M, for symmetric positive-definite M.", params: [["M", "matrix", "Symmetric positive-definite matrix."]], units: "L carries the square root of M's unit.", related: ["eigenvalues", "lsolve"], insert: "cholesky(M)", example: { caption: "Factoring a small SPD matrix:", regions: ["L := cholesky([[4, 2], [2, 3]])"] } }),
+  F({ id: "genvals", cat: "matrix", name: "genvals", sig: "genvals(A, B)", tag: "Matrix & vector", desc: "Generalized eigenvalues λ solving A·x = λ·B·x (e.g. buckling / modal problems).", params: [["A", "matrix", "Stiffness-like square matrix."], ["B", "matrix", "Mass-like square matrix, non-singular."]], units: "Unitless matrices; λ may be complex.", related: ["eigenvalues", "svds"], insert: "genvals(A, B)" }),
+  F({ id: "xy2pol", cat: "engineering", name: "xy2pol / pol2xy", sig: "xy2pol(x, y) · pol2xy(r, θ)", tag: "Engineering", desc: "Cartesian ↔ polar: [r, θ] with θ = atan2(y, x) in radians.", params: [["x, y / r, θ", "real", "Coordinates; x and y share a unit."]], units: "r keeps the length unit; angles are radians.", related: ["cyl2xyz", "sph2xyz", "hypot"], insert: "xy2pol(x, y)", example: { caption: "Resultant and direction of two force components:", regions: ["R := xy2pol(3 kN, 4 kN)"] } }),
+  F({ id: "cyl2xyz", cat: "engineering", name: "cyl2xyz / xyz2cyl", sig: "cyl2xyz(r, θ, z) · xyz2cyl(x, y, z)", tag: "Engineering", desc: "Cylindrical ↔ Cartesian coordinates, θ in radians.", params: [["r, θ, z / x, y, z", "real", "Coordinates; lengths share a unit."]], units: "Lengths keep their unit; angles are radians.", related: ["xy2pol", "sph2xyz"], insert: "cyl2xyz(r, theta, z)" }),
+  F({ id: "sph2xyz", cat: "engineering", name: "sph2xyz / xyz2sph", sig: "sph2xyz(r, θ, φ) · xyz2sph(x, y, z)", tag: "Engineering", desc: "Spherical ↔ Cartesian: θ = azimuth, φ = polar angle from +z, both radians.", params: [["r, θ, φ / x, y, z", "real", "Coordinates; lengths share a unit."]], units: "Lengths keep their unit; angles are radians.", related: ["cyl2xyz", "xy2pol"], insert: "sph2xyz(r, theta, phi)" }),
 
   /* ---- programming ---- */
   F({ id: "if", cat: "programming", name: "if", sig: "if(cond, then, else)", tag: "Programming", desc: "Returns then when cond is true, otherwise else.", params: [["cond", "boolean", "Condition to test."], ["then", "any", "Value if true."], ["else", "any", "Value if false."]], units: "then and else should share a dimension.", related: ["and", "or"], insert: "if(cond, then, else)" }),
-  F({ id: "and", cat: "programming", name: "and", sig: "and(a, b)", tag: "Programming", desc: "Logical conjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["or", "if"], insert: "and(a, b)" }),
-  F({ id: "or", cat: "programming", name: "or", sig: "or(a, b)", tag: "Programming", desc: "Logical disjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["and", "if"], insert: "or(a, b)" }),
+  F({ id: "and", cat: "programming", name: "and / AND / NOT / XOR", sig: "and(a, b) · AND(…) · NOT(v) · XOR(…)", tag: "Programming", desc: "Logical conjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["or", "if"], insert: "and(a, b)" }),
+  F({ id: "or", cat: "programming", name: "or / OR", sig: "or(a, b) · OR(…)", tag: "Programming", desc: "Logical disjunction of two conditions.", params: [["a", "boolean", "First condition."], ["b", "boolean", "Second condition."]], units: "Operands are dimensionless booleans.", related: ["and", "if"], insert: "or(a, b)" }),
+  F({ id: "break", cat: "programming", name: "break", sig: "break", tag: "Programming", desc: "Program statement: exits the innermost for or while loop immediately.", params: [], units: "Not applicable.", related: ["continue", "onerror"], insert: "break" }),
+  F({ id: "continue", cat: "programming", name: "continue", sig: "continue", tag: "Programming", desc: "Program statement: skips the rest of this loop pass and starts the next iteration.", params: [], units: "Not applicable.", related: ["break", "onerror"], insert: "continue" }),
+  F({ id: "onerror", cat: "programming", name: "try / on error", sig: "try … on error", tag: "Programming", desc: "Program statement: runs the try body; if any line raises an error, runs the on-error body instead with the message bound to err.", params: [["try", "block", "Statements attempted first."], ["on error", "block", "Statements run when the try body fails; err holds the message."]], units: "Pass-through: the result carries whichever branch's units apply.", related: ["error", "iferror", "break"], insert: "try\n  \non error\n  " }),
+  F({
+    id: "error",
+    cat: "programming",
+    name: "error",
+    sig: 'error("message")',
+    tag: "Programming",
+    desc: "Stops evaluation with your message — the region (or a try / on error block) reports it.",
+    params: [["message", "string", "Text shown as the error."]],
+    units: "Not applicable.",
+    related: ["onerror", "iferror"],
+    insert: 'error("message")',
+    example: {
+      caption: "Guarding a check with a deliberate error, caught by IFERROR:",
+      regions: ['guarded := IFERROR(error("Load exceeds capacity."), -1)'],
+    },
+  }),
 
   /* ---- string ---- */
   F({ id: "concat", cat: "string", name: "concat", sig: "concat(s1, s2, …)", tag: "String", desc: "Joins two or more strings into one.", params: [["s1, s2, …", "string", "Strings to join."]], units: "Not applicable.", related: ["format", "number"], insert: 'concat(s1, s2)' }),
   F({ id: "format", cat: "string", name: "format", sig: "format(x)", tag: "String", desc: "Formats a value as a string for labels and notes.", params: [["x", "any", "Value to render."]], units: "Carries the value's unit into the text.", related: ["concat", "number"], insert: "format(x)" }),
   F({ id: "number", cat: "string", name: "number", sig: "number(s)", tag: "String", desc: "Parses a numeric string into a number.", params: [["s", "string", "Text to parse."]], units: "Dimensionless unless a unit is appended.", related: ["format", "concat"], insert: "number(s)" }),
+  F({ id: "num2str", cat: "string", name: "num2str", sig: "num2str(x)", tag: "String", desc: "Renders a value — units included — as text.", params: [["x", "any", "Value to render."]], units: "The unit becomes part of the text.", related: ["str2num", "concat"], insert: "num2str(x)", example: { caption: "Labelling a computed load:", regions: ['label := num2str(12 kN)'] } }),
+  F({ id: "str2num", cat: "string", name: "str2num", sig: "str2num(s)", tag: "String", desc: "Parses plain numeric text into a number (strict: no units, no words).", params: [["s", "string", "Numeric text like \"12.5\" or \"3e4\"."]], units: "Dimensionless.", related: ["num2str", "number"], insert: "str2num(s)" }),
+  F({ id: "strlen", cat: "string", name: "strlen", sig: "strlen(s)", tag: "String", desc: "Number of characters in a string.", params: [["s", "string", "Input text."]], units: "Dimensionless count.", related: ["substr", "search-str"], insert: "strlen(s)" }),
+  F({ id: "substr", cat: "string", name: "substr", sig: "substr(s, start, n)", tag: "String", desc: "n characters of s from a 1-based start position (Quanta convention; Prime counts from 0).", params: [["s", "string", "Source text."], ["start", "integer", "1-based first character."], ["n", "integer", "Characters to take."]], units: "Not applicable.", related: ["strlen", "search-str"], insert: "substr(s, 1, 3)" }),
+  F({ id: "search-str", cat: "string", name: "search", sig: "search(s, sub, [start])", tag: "String", desc: "1-based position of sub inside s (0 when absent — Quanta convention; Prime returns −1). Case-sensitive.", params: [["s", "string", "Text to scan."], ["sub", "string", "Substring to find."], ["[start]", "integer", "1-based position to start from."]], units: "Dimensionless position.", related: ["substr", "strlen"], insert: 'search(s, "sub")' }),
+  F({ id: "str2vec", cat: "string", name: "str2vec / vec2str", sig: "str2vec(s) · vec2str(v)", tag: "String", desc: "String ↔ vector of character codes.", params: [["s / v", "string / vector", "Text, or a vector of character codes."]], units: "Codes are dimensionless.", related: ["strlen", "num2str"], insert: "str2vec(s)" }),
+  F({ id: "isarray", cat: "programming", name: "IsArray / IsScalar / IsString / IsNaN", sig: "IsArray(x) · IsScalar(x) · IsString(x) · IsNaN(x)", tag: "Programming", desc: "Type tests for program branches: matrix/vector, single value, text, or not-a-number.", params: [["x", "any", "Value to test."]], units: "Boolean results.", related: ["onerror", "error"], insert: "IsArray(x)" }),
+  F({ id: "unitsof", cat: "programming", name: "UnitsOf / SIUnitsOf", sig: "UnitsOf(x) · SIUnitsOf(x)", tag: "Programming", desc: "The units of x as a value-1 quantity (1 when unitless); SIUnitsOf reduces to SI base units. Divide by it to strip units.", params: [["x", "any", "Value whose units are wanted."]], units: "A value-1 quantity of x's dimension.", related: ["isarray", "error"], insert: "x / UnitsOf(x)", example: { caption: "Stripping units to feed a dimensionless formula:", regions: ["q := 12 kN / UnitsOf(12 kN)"] } }),
 
   /* ---- engineering ---- */
   F({ id: "reynolds", cat: "engineering", name: "Re", sig: "Re(ρ, v, L, μ)", tag: "Engineering", desc: "Reynolds number characterising a flow regime.", params: [["ρ", "density", "Fluid density."], ["v", "velocity", "Flow velocity."], ["L", "length", "Characteristic length."], ["μ", "viscosity", "Dynamic viscosity."]], units: "Dimensionless result; arguments are checked for consistency.", related: ["sqrt"], insert: "rho * v * L / mu" }),
@@ -303,7 +466,7 @@ export const FUNCTIONS: FunctionRef[] = [
   F({
     id: "roundup",
     cat: "mathtrig",
-    name: "ROUNDUP",
+    name: "ROUNDUP / ROUNDDOWN",
     sig: "ROUNDUP(x, [digits])",
     tag: "Math & trig",
     desc: "Rounds x away from zero to the given number of decimal places.",
@@ -320,15 +483,15 @@ export const FUNCTIONS: FunctionRef[] = [
       format: { decimals: 2, trailingZeros: true },
     },
   }),
-  F({ id: "mround", cat: "mathtrig", name: "MROUND", sig: "MROUND(x, m)", tag: "Math & trig", desc: "Rounds x to the nearest multiple of m.", params: [["x", "real | quantity", "Value to round."], ["m", "real", "Multiple to snap to."]], units: "Rounds the magnitude and keeps x's unit.", related: ["roundup", "int"], insert: "MROUND(x, 5)" }),
-  F({ id: "int", cat: "mathtrig", name: "INT", sig: "INT(x)", tag: "Math & trig", desc: "Rounds x down to the nearest integer (toward negative infinity).", params: [["x", "real | quantity", "Value to floor."]], units: "Keeps the unit of the argument.", related: ["roundup", "mround"], insert: "INT(x)" }),
-  F({ id: "sumproduct", cat: "mathtrig", name: "SUMPRODUCT", sig: "SUMPRODUCT(a, b, …)", tag: "Math & trig", desc: "Sum of the element-wise products of equal-length ranges.", params: [["a, b, …", "vector", "Ranges of the same length."]], units: "Units multiply through each product and add into the sum.", related: ["sumif", "mean"], insert: "SUMPRODUCT(a, b)" }),
+  F({ id: "mround", cat: "mathtrig", name: "MROUND / CEILING / FLOOR", sig: "MROUND(x, m)", tag: "Math & trig", desc: "Rounds x to the nearest multiple of m.", params: [["x", "real | quantity", "Value to round."], ["m", "real", "Multiple to snap to."]], units: "Rounds the magnitude and keeps x's unit.", related: ["roundup", "int"], insert: "MROUND(x, 5)" }),
+  F({ id: "int", cat: "mathtrig", name: "INT / QUOTIENT", sig: "INT(x)", tag: "Math & trig", desc: "Rounds x down to the nearest integer (toward negative infinity).", params: [["x", "real | quantity", "Value to floor."]], units: "Keeps the unit of the argument.", related: ["roundup", "mround"], insert: "INT(x)" }),
+  F({ id: "sumproduct", cat: "mathtrig", name: "SUMPRODUCT / SUMSQ", sig: "SUMPRODUCT(a, b, …)", tag: "Math & trig", desc: "Sum of the element-wise products of equal-length ranges.", params: [["a, b, …", "vector", "Ranges of the same length."]], units: "Units multiply through each product and add into the sum.", related: ["sumif", "mean"], insert: "SUMPRODUCT(a, b)" }),
 
   /* ---- statistics (criteria aggregates) ---- */
   F({
     id: "countif",
     cat: "stats",
-    name: "COUNTIF",
+    name: "COUNTIF / COUNT / COUNTA",
     sig: "COUNTIF(range, criteria)",
     tag: "Statistics",
     desc: "Counts the values in a range that meet a criterion.",
@@ -344,14 +507,14 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ['n := COUNTIF([12, 18, 41, 22], ">20")'],
     },
   }),
-  F({ id: "sumif", cat: "stats", name: "SUMIF", sig: "SUMIF(range, criteria, [sumRange])", tag: "Statistics", desc: "Sums the values that meet a criterion, optionally from an aligned sum range.", params: [["range", "vector", "Values to test."], ["criteria", "string | real", "Comparison or value to match."], ["[sumRange]", "vector", "Aligned values to sum instead."]], units: "The sum keeps the unit of the summed values.", related: ["countif", "sumproduct"], insert: 'SUMIF(range, ">0")' }),
-  F({ id: "large", cat: "stats", name: "LARGE", sig: "LARGE(range, k)", tag: "Statistics", desc: "Returns the k-th largest value in a range.", params: [["range", "vector", "Values to rank."], ["k", "integer", "Rank from the top (1 = largest)."]], units: "Keeps the unit of the selected value.", related: ["countif", "max", "min"], insert: "LARGE(range, 1)" }),
+  F({ id: "sumif", cat: "stats", name: "SUMIF / AVERAGEIF", sig: "SUMIF(range, criteria, [sumRange])", tag: "Statistics", desc: "Sums the values that meet a criterion, optionally from an aligned sum range.", params: [["range", "vector", "Values to test."], ["criteria", "string | real", "Comparison or value to match."], ["[sumRange]", "vector", "Aligned values to sum instead."]], units: "The sum keeps the unit of the summed values.", related: ["countif", "sumproduct"], insert: 'SUMIF(range, ">0")' }),
+  F({ id: "large", cat: "stats", name: "LARGE / SMALL", sig: "LARGE(range, k)", tag: "Statistics", desc: "Returns the k-th largest value in a range.", params: [["range", "vector", "Values to rank."], ["k", "integer", "Rank from the top (1 = largest)."]], units: "Keeps the unit of the selected value.", related: ["countif", "max", "min"], insert: "LARGE(range, 1)" }),
 
   /* ---- programming (logical) ---- */
   F({
     id: "iferror",
     cat: "programming",
-    name: "IFERROR",
+    name: "IFERROR / IFNA",
     sig: "IFERROR(value, fallback)",
     tag: "Programming",
     desc: "Returns value, or fallback if evaluating value raises an error.",
@@ -367,14 +530,14 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ["safe := IFERROR(1 m + 1 s, -1)"],
     },
   }),
-  F({ id: "ifs", cat: "programming", name: "IFS", sig: "IFS(c1, v1, c2, v2, …)", tag: "Programming", desc: "Returns the value for the first condition that is true.", params: [["c1, c2, …", "boolean", "Conditions, tested in order."], ["v1, v2, …", "any", "Value for each condition."]], units: "Branch values should share a dimension.", related: ["iferror", "switch", "if"], insert: "IFS(c1, v1, c2, v2)" }),
+  F({ id: "ifs", cat: "programming", name: "IFS / IF", sig: "IFS(c1, v1, c2, v2, …)", tag: "Programming", desc: "Returns the value for the first condition that is true.", params: [["c1, c2, …", "boolean", "Conditions, tested in order."], ["v1, v2, …", "any", "Value for each condition."]], units: "Branch values should share a dimension.", related: ["iferror", "switch", "if"], insert: "IFS(c1, v1, c2, v2)" }),
   F({ id: "switch", cat: "programming", name: "SWITCH", sig: "SWITCH(expr, case1, val1, …, [default])", tag: "Programming", desc: "Compares expr to each case and returns the matching value, or a trailing default.", params: [["expr", "any", "Value to match."], ["caseN, valN", "any", "Case/value pairs."], ["[default]", "any", "Result when nothing matches."]], units: "Branch values should share a dimension.", related: ["iferror", "ifs", "if"], insert: 'SWITCH(expr, 1, "a", 2, "b", "other")' }),
 
   /* ---- string (text) ---- */
   F({
     id: "left",
     cat: "string",
-    name: "LEFT",
+    name: "LEFT / RIGHT / MID / LEN",
     sig: "LEFT(text, [n])",
     tag: "String",
     desc: "Returns the first n characters of text (default 1).",
@@ -390,9 +553,9 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ['tag := LEFT("B12-edge", 3)'],
     },
   }),
-  F({ id: "upper", cat: "string", name: "UPPER", sig: "UPPER(text)", tag: "String", desc: "Converts text to upper case.", params: [["text", "string", "Source text."]], units: "Not applicable.", related: ["left", "substitute"], insert: "UPPER(text)" }),
-  F({ id: "substitute", cat: "string", name: "SUBSTITUTE", sig: "SUBSTITUTE(text, old, new, [instance])", tag: "String", desc: "Replaces occurrences of old with new (all, or only the nth).", params: [["text", "string", "Source text."], ["old", "string", "Substring to replace."], ["new", "string", "Replacement."], ["[instance]", "integer", "Which occurrence (default all)."]], units: "Not applicable.", related: ["left", "textjoin"], insert: 'SUBSTITUTE(text, "-", " ")' }),
-  F({ id: "textjoin", cat: "string", name: "TEXTJOIN", sig: "TEXTJOIN(delim, ignoreEmpty, …)", tag: "String", desc: "Joins values with a delimiter, optionally skipping empties.", params: [["delim", "string", "Separator between values."], ["ignoreEmpty", "boolean", "Skip empty values when true."], ["…", "any", "Values to join."]], units: "Not applicable.", related: ["concat", "substitute"], insert: 'TEXTJOIN(", ", true, a, b)' }),
+  F({ id: "upper", cat: "string", name: "UPPER / LOWER / PROPER / TRIM", sig: "UPPER(text)", tag: "String", desc: "Converts text to upper case.", params: [["text", "string", "Source text."]], units: "Not applicable.", related: ["left", "substitute"], insert: "UPPER(text)" }),
+  F({ id: "substitute", cat: "string", name: "SUBSTITUTE / FIND / SEARCH", sig: "SUBSTITUTE(text, old, new, [instance])", tag: "String", desc: "Replaces occurrences of old with new (all, or only the nth).", params: [["text", "string", "Source text."], ["old", "string", "Substring to replace."], ["new", "string", "Replacement."], ["[instance]", "integer", "Which occurrence (default all)."]], units: "Not applicable.", related: ["left", "textjoin"], insert: 'SUBSTITUTE(text, "-", " ")' }),
+  F({ id: "textjoin", cat: "string", name: "TEXTJOIN / CONCAT / REPT / VALUE", sig: "TEXTJOIN(delim, ignoreEmpty, …)", tag: "String", desc: "Joins values with a delimiter, optionally skipping empties.", params: [["delim", "string", "Separator between values."], ["ignoreEmpty", "boolean", "Skip empty values when true."], ["…", "any", "Values to join."]], units: "Not applicable.", related: ["concat", "substitute"], insert: 'TEXTJOIN(", ", true, a, b)' }),
 
   /* ---- date & time ---- */
   F({
@@ -415,8 +578,8 @@ export const FUNCTIONS: FunctionRef[] = [
       regions: ["d := DATE(2024, 1, 1)"],
     },
   }),
-  F({ id: "year", cat: "date", name: "YEAR", sig: "YEAR(serial)", tag: "Date & time", desc: "The calendar year of a date serial.", params: [["serial", "integer", "A date serial (e.g. from DATE)."]], units: "Dimensionless.", related: ["date", "weekday"], insert: "YEAR(d)" }),
+  F({ id: "year", cat: "date", name: "YEAR / MONTH / DAY", sig: "YEAR(serial)", tag: "Date & time", desc: "The calendar year of a date serial.", params: [["serial", "integer", "A date serial (e.g. from DATE)."]], units: "Dimensionless.", related: ["date", "weekday"], insert: "YEAR(d)" }),
   F({ id: "weekday", cat: "date", name: "WEEKDAY", sig: "WEEKDAY(serial, [type])", tag: "Date & time", desc: "Day of week of a date serial.", params: [["serial", "integer", "A date serial."], ["[type]", "integer", "1 Sun=1…Sat=7 (default), 2 Mon=1…Sun=7, 3 Mon=0…Sun=6."]], units: "Dimensionless.", related: ["date", "year"], insert: "WEEKDAY(d)" }),
-  F({ id: "edate", cat: "date", name: "EDATE", sig: "EDATE(serial, months)", tag: "Date & time", desc: "Shifts a date by whole months, clamping the day to the month's length.", params: [["serial", "integer", "A date serial."], ["months", "integer", "Months to add (may be negative)."]], units: "Dimensionless.", related: ["date", "datedif"], insert: "EDATE(d, 1)" }),
-  F({ id: "datedif", cat: "date", name: "DATEDIF", sig: 'DATEDIF(start, end, unit)', tag: "Date & time", desc: 'Difference between two dates in "D" days, "M" complete months, or "Y" complete years.', params: [["start", "integer", "Start date serial."], ["end", "integer", "End date serial."], ["unit", "string", '"D", "M", or "Y".']], units: "Dimensionless.", related: ["date", "edate", "year"], insert: 'DATEDIF(start, end, "Y")' }),
+  F({ id: "edate", cat: "date", name: "EDATE / EOMONTH", sig: "EDATE(serial, months)", tag: "Date & time", desc: "Shifts a date by whole months, clamping the day to the month's length.", params: [["serial", "integer", "A date serial."], ["months", "integer", "Months to add (may be negative)."]], units: "Dimensionless.", related: ["date", "datedif"], insert: "EDATE(d, 1)" }),
+  F({ id: "datedif", cat: "date", name: "DATEDIF / DAYS / DATEVALUE", sig: 'DATEDIF(start, end, unit)', tag: "Date & time", desc: 'Difference between two dates in "D" days, "M" complete months, or "Y" complete years.', params: [["start", "integer", "Start date serial."], ["end", "integer", "End date serial."], ["unit", "string", '"D", "M", or "Y".']], units: "Dimensionless.", related: ["date", "edate", "year"], insert: 'DATEDIF(start, end, "Y")' }),
 ];

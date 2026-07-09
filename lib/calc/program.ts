@@ -3,8 +3,8 @@
  * Coverage Matrix B8). A program region is the RHS of a Mathcad-style definition:
  * `name(params) := <program>` (a callable function) or `name := <program>` (a
  * value). Its body is a vertical stack of statements — local assignment, an
- * if / else-if / otherwise conditional, a for loop, and a while loop — with an
- * explicit or implicit return.
+ * if / else-if / otherwise conditional, for and while loops (with break and
+ * continue), and try / on error — with an explicit or implicit return.
  *
  * This module is PURE, SYNCHRONOUS, and DETERMINISTIC — identical on the client,
  * the Web Worker, and Node (so a program recomputes during server-side PDF
@@ -43,10 +43,24 @@ export type ProgramStatement =
   | { kind: "return"; expr: string }
   /** if / else-if / otherwise. */
   | { kind: "if"; branches: ProgramBranch[]; otherwise?: ProgramStatement[] }
-  /** Counted loop: `for var ∈ from..to step` (inclusive, unit-bearing bounds ok). */
-  | { kind: "for"; var: string; from: string; to: string; step?: string; body: ProgramStatement[] }
+  /**
+   * Loop. Range form: `for var ∈ from..to step` (inclusive, unit-bearing bounds
+   * ok). Iterable form: `over` is an expression yielding a vector (element-wise)
+   * or matrix (row-wise); when set, from/to/step are ignored.
+   */
+  | { kind: "for"; var: string; from?: string; to?: string; step?: string; over?: string; body: ProgramStatement[] }
   /** Pre-tested loop: `while cond`. */
-  | { kind: "while"; cond: string; body: ProgramStatement[] };
+  | { kind: "while"; cond: string; body: ProgramStatement[] }
+  /** Exit the innermost enclosing loop (Mathcad `break`). */
+  | { kind: "break" }
+  /** Skip to the next iteration of the innermost enclosing loop. */
+  | { kind: "continue" }
+  /**
+   * Mathcad `try / on error`: run `try`; if any statement raises, run `fallback`
+   * with the error message bound to the local `err`. Locals assigned inside a
+   * failed try body do not leak.
+   */
+  | { kind: "onerror"; try: ProgramStatement[]; fallback: ProgramStatement[] };
 
 export interface ProgramSpec {
   /** Defined name (function or value), e.g. "factorial". */
@@ -194,14 +208,26 @@ type CompiledStmt =
   | { kind: "assign"; target: string; node: MathNode }
   | { kind: "return"; node: MathNode }
   | { kind: "if"; branches: { node: MathNode; body: CompiledStmt[] }[]; otherwise: CompiledStmt[] | null }
-  | { kind: "for"; varName: string; from: MathNode; to: MathNode; step: MathNode | null; body: CompiledStmt[] }
-  | { kind: "while"; cond: MathNode; body: CompiledStmt[] };
+  | {
+      kind: "for";
+      varName: string;
+      over: MathNode | null;
+      from: MathNode | null;
+      to: MathNode | null;
+      step: MathNode | null;
+      body: CompiledStmt[];
+    }
+  | { kind: "while"; cond: MathNode; body: CompiledStmt[] }
+  | { kind: "break" }
+  | { kind: "continue" }
+  | { kind: "onerror"; tryBody: CompiledStmt[]; fallback: CompiledStmt[] };
 
-function compileBlock(stmts: ProgramStatement[]): CompiledStmt[] {
-  return stmts.map(compileStmt);
+/** `inLoop` gates break/continue — using them outside a loop is a parse error. */
+function compileBlock(stmts: ProgramStatement[], inLoop = false): CompiledStmt[] {
+  return stmts.map((s) => compileStmt(s, inLoop));
 }
 
-function compileStmt(stmt: ProgramStatement): CompiledStmt {
+function compileStmt(stmt: ProgramStatement, inLoop: boolean): CompiledStmt {
   switch (stmt.kind) {
     case "assign": {
       const target = stmt.target?.trim();
@@ -213,31 +239,56 @@ function compileStmt(stmt: ProgramStatement): CompiledStmt {
     case "if": {
       const branches = (stmt.branches ?? []).map((b) => ({
         node: parseExpr(b.cond),
-        body: compileBlock(b.body ?? []),
+        body: compileBlock(b.body ?? [], inLoop),
       }));
       if (branches.length === 0) {
         throw makeError("parse", "This 'if' has no condition.", "Add a condition, e.g. x > 0.");
       }
-      return { kind: "if", branches, otherwise: stmt.otherwise ? compileBlock(stmt.otherwise) : null };
+      return { kind: "if", branches, otherwise: stmt.otherwise ? compileBlock(stmt.otherwise, inLoop) : null };
     }
     case "for": {
       const varName = stmt.var?.trim();
       if (!varName) throw makeError("parse", "This 'for' loop needs a counter name.", "Name the loop variable, e.g. i.");
+      const over = stmt.over?.trim();
+      if (over) {
+        return {
+          kind: "for",
+          varName,
+          over: parseExpr(over),
+          from: null,
+          to: null,
+          step: null,
+          body: compileBlock(stmt.body ?? [], true),
+        };
+      }
       return {
         kind: "for",
         varName,
+        over: null,
         from: parseExpr(stmt.from),
         to: parseExpr(stmt.to),
         step: stmt.step?.trim() ? parseExpr(stmt.step) : null,
-        body: compileBlock(stmt.body ?? []),
+        body: compileBlock(stmt.body ?? [], true),
       };
     }
     case "while":
-      return { kind: "while", cond: parseExpr(stmt.cond), body: compileBlock(stmt.body ?? []) };
+      return { kind: "while", cond: parseExpr(stmt.cond), body: compileBlock(stmt.body ?? [], true) };
+    case "break":
+      if (!inLoop) throw makeError("parse", "'break' only works inside a for or while loop.", "Move it into a loop body, or use return to exit the program.");
+      return { kind: "break" };
+    case "continue":
+      if (!inLoop) throw makeError("parse", "'continue' only works inside a for or while loop.", "Move it into a loop body.");
+      return { kind: "continue" };
+    case "onerror":
+      return {
+        kind: "onerror",
+        tryBody: compileBlock(stmt.try ?? [], inLoop),
+        fallback: compileBlock(stmt.fallback ?? [], inLoop),
+      };
     default: {
       // Exhaustiveness guard for future statement kinds.
       const bad = stmt as { kind?: string };
-      throw makeError("parse", `Unknown program statement: ${bad.kind ?? "?"}.`, "Use assign, if, for, while, or return.");
+      throw makeError("parse", `Unknown program statement: ${bad.kind ?? "?"}.`, "Use assign, if, for, while, break, continue, try/on error, or return.");
     }
   }
 }
@@ -257,12 +308,15 @@ function parseExpr(src: string | undefined): MathNode {
 /* ------------------------------------------------------------------ *
  * Execution — a small tree-walking interpreter over the compiled body.
  *
- * `value` is the running result (Mathcad: the last evaluated line); `returned`
- * short-circuits the whole program when an explicit `return` fires.
+ * `value` is the running result (Mathcad: the last evaluated line). `signal`
+ * threads control flow: `return` short-circuits the whole program; `break` /
+ * `continue` unwind to the innermost enclosing loop, which consumes them.
  * ------------------------------------------------------------------ */
 
+type ExecSignal = "normal" | "return" | "break" | "continue";
+
 interface ExecOut {
-  returned: boolean;
+  signal: ExecSignal;
   value: unknown;
 }
 
@@ -270,10 +324,14 @@ function execBlock(stmts: CompiledStmt[], scope: Record<string, unknown>): ExecO
   let value: unknown;
   for (const stmt of stmts) {
     const out = execStmt(stmt, scope);
+    if (out.signal === "break" || out.signal === "continue") {
+      // break/continue carry no value of their own — keep the running value.
+      return { signal: out.signal, value };
+    }
     value = out.value;
-    if (out.returned) return { returned: true, value };
+    if (out.signal === "return") return { signal: "return", value };
   }
-  return { returned: false, value };
+  return { signal: "normal", value };
 }
 
 function execStmt(stmt: CompiledStmt, scope: Record<string, unknown>): ExecOut {
@@ -281,21 +339,27 @@ function execStmt(stmt: CompiledStmt, scope: Record<string, unknown>): ExecOut {
     case "assign": {
       const v = stmt.node.evaluate(scope);
       scope[stmt.target] = v;
-      return { returned: false, value: v };
+      return { signal: "normal", value: v };
     }
     case "return":
-      return { returned: true, value: stmt.node.evaluate(scope) };
+      return { signal: "return", value: stmt.node.evaluate(scope) };
     case "if": {
       for (const branch of stmt.branches) {
         if (toBool(branch.node.evaluate(scope))) return execBlock(branch.body, scope);
       }
       if (stmt.otherwise) return execBlock(stmt.otherwise, scope);
-      return { returned: false, value: undefined };
+      return { signal: "normal", value: undefined };
     }
     case "for":
       return execFor(stmt, scope);
     case "while":
       return execWhile(stmt, scope);
+    case "break":
+      return { signal: "break", value: undefined };
+    case "continue":
+      return { signal: "continue", value: undefined };
+    case "onerror":
+      return execOnError(stmt, scope);
   }
 }
 
@@ -303,22 +367,41 @@ function execFor(
   stmt: Extract<CompiledStmt, { kind: "for" }>,
   scope: Record<string, unknown>,
 ): ExecOut {
-  const from = toNumber(stmt.from.evaluate(scope), "for-loop start");
-  const to = toNumber(stmt.to.evaluate(scope), "for-loop end");
+  let value: unknown;
+  let count = 0;
+
+  const runIteration = (item: unknown): ExecOut | null => {
+    scope[stmt.varName] = item;
+    const out = execBlock(stmt.body, scope);
+    if (out.signal === "break") {
+      return { signal: "normal", value: out.value !== undefined ? out.value : value };
+    }
+    if (out.signal === "return") return out;
+    // normal or continue: keep iterating.
+    value = out.value;
+    if (++count > MAX_ITERATIONS) throw loopOverrun();
+    return null;
+  };
+
+  if (stmt.over) {
+    for (const item of iterableOf(stmt.over.evaluate(scope))) {
+      const done = runIteration(item);
+      if (done) return done;
+    }
+    return { signal: "normal", value };
+  }
+
+  const from = toNumber(stmt.from!.evaluate(scope), "for-loop start");
+  const to = toNumber(stmt.to!.evaluate(scope), "for-loop end");
   const step = stmt.step ? toNumber(stmt.step.evaluate(scope), "for-loop step") : 1;
   if (step === 0) {
     throw makeError("domain", "A for-loop step can't be zero.", "Use a non-zero step.");
   }
-  let value: unknown;
-  let count = 0;
   for (let i = from; step > 0 ? i <= to + EPS : i >= to - EPS; i += step) {
-    scope[stmt.varName] = i;
-    const out = execBlock(stmt.body, scope);
-    value = out.value;
-    if (out.returned) return { returned: true, value };
-    if (++count > MAX_ITERATIONS) throw loopOverrun();
+    const done = runIteration(i);
+    if (done) return done;
   }
-  return { returned: false, value };
+  return { signal: "normal", value };
 }
 
 function execWhile(
@@ -329,11 +412,34 @@ function execWhile(
   let count = 0;
   while (toBool(stmt.cond.evaluate(scope))) {
     const out = execBlock(stmt.body, scope);
+    if (out.signal === "break") {
+      return { signal: "normal", value: out.value !== undefined ? out.value : value };
+    }
+    if (out.signal === "return") return out;
     value = out.value;
-    if (out.returned) return { returned: true, value };
     if (++count > MAX_ITERATIONS) throw loopOverrun();
   }
-  return { returned: false, value };
+  return { signal: "normal", value };
+}
+
+/**
+ * Mathcad `try / on error`. The try body runs against a cloned scope layer so
+ * locals assigned before a failure don't leak; on success the layer is merged
+ * back. The fallback sees the failure as the string local `err`.
+ */
+function execOnError(
+  stmt: Extract<CompiledStmt, { kind: "onerror" }>,
+  scope: Record<string, unknown>,
+): ExecOut {
+  const tryScope: Record<string, unknown> = { ...scope };
+  try {
+    const out = execBlock(stmt.tryBody, tryScope);
+    Object.assign(scope, tryScope);
+    return out;
+  } catch (error) {
+    scope.err = asCalcError(error).message;
+    return execBlock(stmt.fallback, scope);
+  }
 }
 
 /* ------------------------------------------------------------------ *
@@ -342,6 +448,26 @@ function execWhile(
 
 /** Tiny tolerance so a unit-step counted loop reaches its inclusive endpoint. */
 const EPS = 1e-9;
+
+/**
+ * Coerce a `for x ∈ v` iterable: a vector iterates element-wise, a matrix
+ * row-wise (a column vector unwraps to scalars, like Mathcad), a range
+ * (`a..b` → vector) is already element-wise.
+ */
+function iterableOf(value: unknown): unknown[] {
+  const arr = math.isMatrix(value) ? (value as { toArray(): unknown[] }).toArray() : value;
+  if (Array.isArray(arr)) {
+    if (arr.length > 0 && arr.every((row) => Array.isArray(row) && row.length === 1)) {
+      return arr.map((row) => (row as unknown[])[0]);
+    }
+    return arr;
+  }
+  throw makeError(
+    "domain",
+    "A for-loop needs a range or a vector to iterate over.",
+    "Use for i in 1..n, or give a vector like for x in V.",
+  );
+}
 
 function toBool(value: unknown): boolean {
   if (typeof value === "boolean") return value;

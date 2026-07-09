@@ -19,6 +19,19 @@ import { makeStatFunctions } from "./statistical";
 import { makeLogicalFunctions } from "./logical";
 import { makeTextFunctions } from "./text";
 import { makeDateFunctions } from "./date";
+import { makeTypecheckFunctions } from "./typecheck";
+import { makeSolvingFunctions } from "./solving";
+import { makeVectorFunctions } from "./vector";
+import { makeStrings2Functions } from "./strings2";
+import { makeStats2Functions } from "./stats2";
+import { makeSpecialFunctions } from "./special";
+import { makeDistributionFunctions } from "./distributions";
+import { makeFittingFunctions } from "./fitting";
+import { makeSmoothingFunctions } from "./smoothing";
+import { makeFourierFunctions } from "./fourier";
+import { makeFinanceFunctions } from "./finance";
+import { makeFileioFunctions } from "./fileio";
+import { makeLookupFunctions } from "../lookups";
 
 type Fn = (...args: unknown[]) => unknown;
 
@@ -30,12 +43,46 @@ function libraryFunctions(math: MathJsInstance): Record<string, Fn> {
     ...makeLogicalFunctions(),
     ...makeTextFunctions(),
     ...makeDateFunctions(),
+    ...makeTypecheckFunctions(math),
+    ...makeSolvingFunctions(math),
+    ...makeVectorFunctions(math),
+    ...makeStrings2Functions(),
+    ...makeStats2Functions(math),
+    ...makeSpecialFunctions(),
+    ...makeDistributionFunctions(),
+    ...makeSmoothingFunctions(math),
+    ...makeFourierFunctions(math),
+    ...makeFittingFunctions(math),
+    ...makeFinanceFunctions(),
+    ...makeFileioFunctions(math),
+    // Lookups & interpolation (lookups.ts) — engine-wide, not per-table-cell.
+    ...makeLookupFunctions(math),
   };
+}
+
+/**
+ * Every name the library registers (post interp-merge) — the reference
+ * catalog's "no dark matter" integrity test walks this list.
+ */
+export function libraryFunctionNames(math: MathJsInstance): string[] {
+  const fns = libraryFunctions(math);
+  delete fns.__quantaInterp4; // merged into the polymorphic `interp`
+  return Object.keys(fns);
 }
 
 /** Register the whole library onto the shared mathjs instance. */
 export function registerLibraryFunctions(math: MathJsInstance): void {
-  math.import(libraryFunctions(math) as Record<string, unknown>, { override: true });
+  const fns = libraryFunctions(math);
+
+  // `interp` is polymorphic like Mathcad's: 3 args → piecewise-linear
+  // (lookups' Interp), 4 args → fit-vector evaluation (splines/regress/loess).
+  const interp3 = fns.interp;
+  const interp4 = fns.__quantaInterp4;
+  delete fns.__quantaInterp4;
+  fns.interp = (...args: unknown[]) =>
+    args.length >= 4 ? interp4(...args) : interp3(...args);
+
+  math.import(fns as Record<string, unknown>, { override: true });
 }
 
 export {
@@ -44,4 +91,12 @@ export {
   makeLogicalFunctions,
   makeTextFunctions,
   makeDateFunctions,
+  makeTypecheckFunctions,
+  makeSolvingFunctions,
+  makeVectorFunctions,
+  makeStrings2Functions,
+  makeStats2Functions,
+  makeSpecialFunctions,
+  makeDistributionFunctions,
 };
+export { resetRandom } from "./distributions";

@@ -11,13 +11,19 @@ import { CONSTANTS } from "@/lib/constants/catalog";
 export const TREE: ReferenceTree = {
   FUNCTIONS: [
     { id: "mathtrig", label: "Math & trig" },
+    { id: "special", label: "Special functions" },
     { id: "stats", label: "Statistics" },
+    { id: "probability", label: "Probability" },
+    { id: "fitting", label: "Curve fitting & smoothing" },
+    { id: "signal", label: "Signal / FFT" },
     { id: "solving", label: "Solving" },
     { id: "matrix", label: "Matrix & vector" },
     { id: "lookup", label: "Lookup & data" },
     { id: "programming", label: "Programming" },
     { id: "string", label: "String" },
     { id: "date", label: "Date & time" },
+    { id: "finance", label: "Finance" },
+    { id: "fileio", label: "File access" },
     { id: "engineering", label: "Engineering" },
   ],
   UNITS: [

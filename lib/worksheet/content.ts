@@ -585,7 +585,8 @@ const sweepRegionSchema = z
  * natural-math logic", Coverage Matrix B8). A program is the RHS of a Mathcad
  * definition: `name(params) := body` defines a callable user function; `name :=
  * body` (no params) defines a value. The body is a structured statement tree —
- * local assignment, if / else-if / otherwise, for, while, return — so the read
+ * local assignment, if / else-if / otherwise, for (range or iterable), while,
+ * break, continue, try / on error, return — so the read
  * view renders the Mathcad 2D layout directly and the pure engine
  * (`lib/calc/program`) evaluates the structure (no bespoke text parser). Each
  * statement's expressions are math source, evaluated by the shared engine, so
@@ -612,12 +613,21 @@ const programStatementSchema: z.ZodType<ProgramStatement> = z.lazy(() =>
       from: z.string().default("1"),
       to: z.string().default("1"),
       step: z.string().optional(),
+      /** Iterable expression (vector/matrix/range) — when set, from/to/step are ignored. */
+      over: z.string().optional(),
       body: z.array(programStatementSchema).default([]),
     }),
     z.object({
       kind: z.literal("while"),
       cond: z.string().default(""),
       body: z.array(programStatementSchema).default([]),
+    }),
+    z.object({ kind: z.literal("break") }),
+    z.object({ kind: z.literal("continue") }),
+    z.object({
+      kind: z.literal("onerror"),
+      try: z.array(programStatementSchema).default([]),
+      fallback: z.array(programStatementSchema).default([]),
     }),
   ]) as unknown as z.ZodType<ProgramStatement>,
 );

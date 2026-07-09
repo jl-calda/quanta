@@ -2,6 +2,196 @@
 
 Running log of non-obvious choices, per CLAUDE.md. Newest first.
 
+## Function library Phase 5 — finance, file access, catalog integrity (PDE deferred)
+
+- **finance.ts**: fv/pv/pmt/nper/rate/npv/irr/mirr/ipmt/ppmt with the spreadsheet sign
+  convention; `rate` and `irr` solve by deterministic bisection on the NPV polynomial (no
+  Newton seed sensitivity); ipmt derives from the running balance so ipmt+ppmt ≡ pmt exactly.
+- **File access = a synchronous data registry** (`lib/calc/data-registry.ts`, the
+  program-registry pattern): the app layer parses worksheet attachments into plain 2-D arrays
+  and binds them BEFORE a pass; READPRN/READEXCEL/READFILE are then pure sync lookups (a
+  missing name lists what IS available), WRITEPRN queues to an outbox the app drains after the
+  pass. **App-side wiring (attachment upload → parse via the existing `xlsx` dep → registry) is
+  the follow-up**; the engine seam and functions are done and tested.
+- **Catalog integrity tests are now structural**: "no vaporware" (every catalogued function
+  name resolves to a callable on the shared instance, small explicit allowlist for region
+  constructs and program statements) and "no dark matter" (every registered library name has a
+  catalog entry, matched against slash-separated display names). Getting them green closed ~46
+  gaps — sibling names merged into existing entries (ROUNDUP / ROUNDDOWN, LEFT / RIGHT / MID /
+  LEN, …) and new Finance / File access categories.
+- **pdesolve/numol stay stubs, deliberately.** Completing PDE method-of-lines needs the Pyodide
+  worker + SciPy wheels, which this environment can't fetch (CDN blocked — the pyodide smoke
+  lane self-skips), so the work couldn't be runtime-verified to the project's bar. Already a
+  tracker TODO; unchanged. **DoE functions remain not implemented** (documented as absent in
+  the audit; niche for the target users).
+
+## Function library Phase 4 — curve fitting, splines, smoothing, FFT
+
+- **`lib/calc/nlls.ts` is a fresh compact Levenberg–Marquardt, NOT an extraction from
+  solve.ts.** The plan said "extract", but solve.ts's LM is welded to its bounds/units/
+  multistart problem types; pulling it out would churn a battle-tested module for ~50 shared
+  lines. The fitting LM is standalone (numeric Jacobian, deterministic), solve.ts and its tests
+  are untouched.
+- **Fit vectors are tagged plain-number vectors** consumed by Mathcad's 4-argument
+  `interp(s, vx, vy, x)`: `[1, end, n, x…, y…, y″…]` splines, `[2, k, c…]` regress,
+  `[3, span, n, x…, y…]` loess — JSONB-serializable, so fit results survive save/export.
+  `interp` is polymorphic at registration (functions/index.ts): 3 args → piecewise-linear
+  (lookups), 4 args → fit-vector evaluation.
+- **Spline end conditions are part of the tridiagonal system, not a post-solve patch** — the
+  first attempt patched y″ ends after a natural solve and a cubic-end spline of x³ evaluated
+  wrong between nodes. lspline y″=0, pspline y″₀=y″₁, cspline y″ linear across the end knots
+  (not-a-knot-style; a single cubic is reproduced exactly — test-enforced at 1e-9).
+- **line/slope/intercept/stderr/medfit are unit-aware** (slope carries unit(y)/unit(x));
+  everything feeding an optimizer or fit vector (linfit/genfit/expfit…/regress/loess/splines)
+  is plain-number by contract with a strip-units fix hint. medfit is the median–median line —
+  resistant when the outlier is a minority of its end third. genfit takes F(x, u); named models
+  (expfit/lgsfit/pwrfit/logfit/sinfit) ship heuristic default guesses, optional [a,b,c] vg.
+- **`supsmooth` is a fixed-span (30%) locally weighted linear smoother** — a documented
+  approximation of Friedman's variable-span supersmoother (cross-validated span selection isn't
+  worth its complexity here); stated in the catalog. **`predict` (Burg linear prediction) is
+  deliberately not implemented.**
+- **FFT conventions**: Mathcad-name-wins override of mathjs `fft`/`ifft` (raw kernels captured
+  pre-registration). fft/ifft = real 2ⁿ, symmetric 1/√N, N/2+1 coefficients kept and the
+  Hermitian mirror rebuilt on inversion (in ascending index order — the descending first draft
+  scrambled the spectrum); FFT/IFFT = 1/N EE convention; cfft/CFFT complex, any length.
+  Parseval + round-trips test-enforced.
+
+## Function library Phase 3 — special functions + probability distributions (pure TS, no deps)
+
+- **special.ts** implements the classical cores in-house per the Phase 0 decision: Lanczos
+  `lnGamma`, incomplete gamma `gammp`/`gammq` (series + continued fraction, ~machine precision),
+  regularized incomplete beta `ibeta` (betacf), `erfc` via Q(½, x²) (precise deep into the tail
+  where 1−erf underflows), `erfinv`/qnorm via Acklam + one Halley refinement (~1e-15). Bessel
+  J/Y/I/K (orders 0, 1, n by stable recurrences) + spherical js/ys are the classical NR rational
+  approximations — **~1e-7 relative**, stated in the catalog; mathjs's machine-precision `erf`
+  and `gamma` stay untouched (same-name-same-semantics policy). `gammp/gammq` are exported for
+  distributions but NOT registered as user functions — the names pgamma/qgamma belong to the
+  gamma DISTRIBUTION. **Airy Ai/Bi deliberately skipped** (needs fractional-order Bessel for a
+  function structural engineers essentially never call; revisit on demand).
+- **distributions.ts** ships Mathcad's full d/p/q/r scheme × 17 families (norm, lnorm, unif,
+  exp, logis, cauchy, weibull(+optional scale), gamma, beta, chisq, t, F, binom, pois, geom
+  (failures-before-success, Mathcad convention), nbinom, hypergeom) + `rnd`/`seed`/`cnorm`.
+  Continuous quantiles invert their CDF by bracketed bisection (deterministic, ~1e-13 on x);
+  discrete quantiles binary-search the CDF. The t CDF uses the symmetric form
+  P(|T|≤x) = I_{x²/(d+x²)}(½, d/2) — the textbook I_{d/(d+x²)}(d/2, ½) form plateaus in double
+  precision near x = 0 and broke p(q(½)) round-trips at 1e-8.
+- **Deterministic randomness landed as designed:** module-level mulberry32, `resetRandom()`
+  called at the top of `evaluateParsed` (recalc.ts) so every evaluation pass — client, worker,
+  Node export — renders identical rnd/r* values; `seed(n)` re-seeds mid-sheet; every r-function
+  samples by inverse CDF (one uniform per draw) so sequences are reproducible across families.
+  r-functions return a VECTOR of m draws (Mathcad signature `rnorm(m, μ, σ)`).
+- **Tests are identity-driven, not golden-file-driven**: p∘q round-trips across a probability
+  grid for all 12 continuous families, cross-family identities that traverse different code
+  paths (χ²(2) = exp(½), t(1) = Cauchy, F(1,d) = t(d)², gamma(1) = exp, beta(1,1) = uniform,
+  Σdpois = ppois via gammq), Bessel Wronskian, plus the classic table constants (qnorm 1.96,
+  qt(0.975,10) = 2.2281, χ²/F 95% points). Reference tree gained "Special functions" and
+  "Probability" categories (~28 entries).
+
+## Function library Phase 2 — lookups engine-wide, root/polyroots, matrix/string/stats families
+
+- **Lookups went engine-wide and lookups.ts became a factory.** `makeLookupFunctions(math)`
+  registers Vlookup/Hlookup/INDEX/Match/Interp/linterp via `registerLibraryFunctions`; the
+  per-table-cell scope injection (`table.ts`) is gone — one copy everywhere (math regions,
+  programs, plots, tables). The factory conversion is load-bearing, not stylistic: lookups.ts
+  used to import `./math`, and once functions/index.ts (which math.ts runs at init) needed its
+  values, the circular edge broke under vite-node's module runner whenever lookups loaded first.
+  Family factories never import ../math — that's the rule that keeps init acyclic.
+- **BREAKING: `Index` → `INDEX`.** Registering a function named `Index` engine-wide clobbers
+  mathjs's `Index` **class**, which compiled `A[i, j]` accessor nodes construct (`new
+  type.Index`) — matrix indexing died sheet-wide. The lookup is now `INDEX` (Excel-style, like
+  the text family). Old table formulas using `Index(...)` must be renamed.
+- **`root` is a lazy (rawArgs) inline function** — secant from a scope guess (`root(f(x), x)`)
+  or bracketed bisection+secant (`root(f(x), x, a, b)`); the guess/bracket unit becomes the
+  answer's unit; solves on magnitudes. The bracketed form's unknown is compile-time BOUND
+  (parse.ts `iteratorBoundVar`), so `x := root(x^2-2, x, 1, 2)` isn't a circular reference; the
+  2-arg form deliberately keeps `x` as a dependency — its value IS the guess. rawArgs scope
+  arrives Map-like (PartitionedMap), so the solver binds the unknown by mutate-and-restore on
+  the live scope, never `{...spread}`.
+- **`polyroots` = companion matrix + `eigs`**, ascending Mathcad coefficient order, complex
+  roots included, deterministically sorted (re, then im); near-zero leading coefficients trimmed
+  against the coefficient scale. Unitless by contract.
+- **vector.ts**: structural ops (rows/cols/length/last, augment/stack/submatrix, reverse,
+  csort/rsort) pass Units straight through; numeric ops (rank/svds/svd/norms/geninv/cholesky/
+  genvals) strip one consistent unit → compute → reattach (svd's stacked [U; V] factors are
+  dimensionless; cholesky attaches √unit). SVD is an in-house one-sided Jacobi (~60 lines) —
+  mathjs has none. `sort` overrides the builtin with a unit-aware vector sort (SI-base ordering)
+  but DELEGATES to the captured mathjs sort for matrix/comparator forms. `tr` sums the diagonal
+  via math.add because mathjs `trace` rejects Units.
+- **stats2.ts preserves Prime's case pairs**: `var`/`stdev` population (÷n), `Var`/`Stdev`
+  sample (÷n−1); `cvar` = covariance (not coefficient of variation); skew/kurt use Prime's
+  sample-corrected formulas; hist/histogram bin for plotting. mathjs `variance`/`std`/`corr`
+  stay untouched.
+- **strings2.ts deviates from Prime on indexing, deliberately**: substr/search are 1-BASED and
+  `search` returns 0 (not −1) when absent — consistent with the app-wide 1-based convention
+  (INDEX/Match/MID/FIND). Noted in the catalog entries.
+- Catalog updated: interp/Vlookup/root/polyroots examples now call the real functions (the
+  "engine doesn't implement" caveat is gone); ~30 new entries across lookup/solving/matrix/
+  string/stats/engineering. Runtime-verified via dev-verify harness (deleted before commit).
+
+## Programming robustness — break / continue / on error / vector-for / recursion cap (Phase 1)
+
+- **Signal-based interpreter.** `ExecOut` went from `{returned, value}` to `{signal:
+  "normal"|"return"|"break"|"continue", value}` (`lib/calc/program.ts`). Loops consume
+  break/continue; `return` still unwinds the whole program. `break`/`continue` carry no value —
+  the block/loop keeps its running value (Mathcad "last evaluated line" semantics preserved).
+- **Compile-time loop validation.** `compileBlock(stmts, inLoop)` rejects `break`/`continue`
+  outside a for/while as a typed *parse* error (surfaced before the program runs), matching how
+  Mathcad greys those operators out of context.
+- **`try / on error` = `onerror {try, fallback}` statement.** The try body runs against a cloned
+  scope layer merged back only on success, so locals assigned before a failure don't leak; the
+  fallback sees the failure as the string local `err`. Any engine throw is `asCalcError`-typed
+  first. Additions to the zod union carry `.default([])`, so legacy JSONB parses unchanged — no
+  migration despite "breaking OK".
+- **Vector iteration is an additive `over` field on `for`** (not a discriminated union) —
+  from/to/step stay for the range form, `over` wins when present; less churn in the text
+  grammar, read view, and old documents. A matrix iterates row-wise; a column vector unwraps to
+  scalars (Mathcad behaviour). Text grammar: `for x in <iterable>` with a top-level `..` parses
+  as range, anything else as `over`.
+- **Recursion capped in the dispatcher, not the interpreter.** `callProgram`
+  (`lib/calc/program-registry.ts`) is the single choke point every program→program call funnels
+  through (incl. self-recursion via the synthetic function-assignment), so one module-level
+  depth counter (`MAX_PROGRAM_DEPTH = 500`, try/finally decrement) bounds the whole call tree
+  and surfaces a clear app-voice error instead of a JS stack overflow. Loop iterations remain
+  separately bounded by `MAX_ITERATIONS` in program.ts.
+- **`error("message")` registered engine-wide** (`lib/calc/functions/typecheck.ts`, the Phase 2
+  type-check family's seed file) — Mathcad's deliberate-failure function and the natural partner
+  of on-error; lowercase Mathcad-primary name per the Phase 0 naming policy.
+- Verified in the running app (dev-verify harness, deleted before commit): break in a
+  unit-bearing vector loop, on-error catching a unit mismatch, continue — all rendering in the
+  program bracket with correct results.
+
+## Built-in function expansion — naming policy, worker split, deterministic random (audit Phase 0)
+
+- **Audit + phased plan** lives in `docs/quanta-builtin-function-audit.md` (Quanta vs Mathcad
+  Prime vs BlockPad; gap matrix; Phases 0–5). Headline gaps: programming palette (break /
+  continue / on error / vector-for / recursion cap), special functions, probability
+  distributions, curve fitting + splines, callable `root`/`polyroots`, FFT conventions.
+- **Naming policy (owner-approved): Mathcad Prime names are the primary canonical vocabulary**
+  (`dnorm`, `linterp`, `polyroots`, `stdev`/`Stdev` case pairs). The existing UPPERCASE
+  Excel-style library stays registered as aliases — mathjs scope is case-sensitive, so both
+  coexist at zero cost. Collision policy vs mathjs builtins: same name + same semantics → keep
+  the mathjs builtin and just catalog it; same name + different semantics (e.g. `fft` — Mathcad
+  normalizes 1/√N, mathjs is a raw DFT) → the Mathcad name wins via `{override:true}` with the
+  original captured first for delegation; never override a function mathjs consumes internally
+  (the known landmine `lsolve` was already handled in `lib/calc/matrix.ts`).
+- **Main-thread vs worker rule:** anything callable as an *expression-level function* in a math
+  region must be pure synchronous TS on the main thread (`mathjs.evaluate` cannot await; the
+  Node export path must produce identical results). The Pyodide worker stays reserved for
+  region-level constructs that already have the cached-result seam (odesolve pattern). **No new
+  npm deps** — special functions come in-house from classical Abramowitz–Stegun / Cephes-style
+  approximations, golden-value-tested against SciPy constants generated once through the
+  existing `vitest.pyodide.config.ts` lane.
+- **Deterministic randomness:** `rnd`/`rnorm`/… will use a module-level seedable mulberry32 PRNG
+  reset to a fixed seed at the start of every sheet evaluation pass, plus a Mathcad-style
+  `seed(n)`. Client, worker, and Node export then produce identical documents — same rationale
+  as the no-`TODAY()`/`NOW()` rule for dates.
+- **mathjs 14.9.1 probe:** ships `fft/ifft/erf/gamma/lgamma/corr/mode/pinv/eigs/qr/lup/
+  polynomialRoot/variance/std/mad/quantileSeq/cumsum/kron/expm/sqrtm/combinations/permutations/
+  zeta`; `variance` default is sample (n−1), `'uncorrected'` gives population — maps directly to
+  Mathcad's `Var`/`var` pair. `polynomialRoot` caps at cubic, so `polyroots` will use a
+  companion matrix + `eigs`. Not shipped (in-house): Bessel/Airy, erfc/erfinv, incomplete Γ/Β,
+  distributions, SVD, Cholesky.
+
 ## Compact worksheet density — `--ws-*` tokens (Phase 2)
 
 - **Wired the worksheet rhythm to the existing density preference; did not rebuild it.** The

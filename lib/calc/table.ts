@@ -26,7 +26,6 @@ import { toDisplayUnit, SI_SYSTEM, isUnit } from "./units";
 import { formatValue } from "./format";
 import { applyConditional } from "./conditional";
 import { classifyThrow, makeError, cycle as cycleError, blockedBy, spillError } from "./errors";
-import { LOOKUP_FUNCTIONS } from "./lookups";
 import type { CalcError, CondRule, CondStyle, ResultFormat, UnitSystem } from "./types";
 
 /* ------------------------------------------------------------------ *
@@ -366,7 +365,9 @@ export function evaluateTable(
       }
       let result: unknown;
       try {
-        const scope: Record<string, unknown> = { ...externalScope, ...LOOKUP_FUNCTIONS };
+        // Lookups resolve from the shared engine (registered engine-wide via
+        // functions/index.ts) — no per-cell injection, one copy everywhere.
+        const scope: Record<string, unknown> = { ...externalScope };
         for (const dep of p.deps ?? []) {
           if (p.placeholders?.has(dep)) scope[dep] = rangeValue(p.placeholders.get(dep)!);
           else if (A1_CELL.test(dep)) {

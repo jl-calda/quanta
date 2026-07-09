@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { Vlookup, Hlookup, Index, Match, Interp } from "./lookups";
+import { makeLookupFunctions } from "./lookups";
 import { CalcEngineError } from "./errors";
+import { evaluate } from "./evaluate";
 import { math } from "./math";
 import type { Unit } from "./math";
+
+const { Vlookup, Hlookup, INDEX, Match, Interp, linterp } = makeLookupFunctions(math);
 
 /** Assert a call throws a typed CalcError of a given kind. */
 function expectKind(fn: () => unknown, kind: string) {
@@ -76,17 +79,17 @@ describe("Hlookup", () => {
   });
 });
 
-describe("Index", () => {
+describe("INDEX", () => {
   const table = [
     [1, math.unit("84.3 mm^2")],
     [2, math.unit("157 mm^2")],
   ];
   it("returns the 1-based element, preserving units", () => {
-    expect(Index(table, 2, 1)).toBe(2);
-    expect((Index(table, 2, 2) as Unit).toNumber("mm^2")).toBeCloseTo(157, 6);
+    expect(INDEX(table, 2, 1)).toBe(2);
+    expect((INDEX(table, 2, 2) as Unit).toNumber("mm^2")).toBeCloseTo(157, 6);
   });
   it("errors domain when out of range", () => {
-    expectKind(() => Index(table, 5, 1), "domain");
+    expectKind(() => INDEX(table, 5, 1), "domain");
   });
 });
 
@@ -130,5 +133,46 @@ describe("Interp", () => {
 
   it("errors domain when vx is not strictly increasing", () => {
     expectKind(() => Interp([10, 10, 20], [1, 2, 3], 12), "domain");
+  });
+});
+
+describe("linterp", () => {
+  it("matches Interp inside the range", () => {
+    expect(linterp([10, 15, 20], [1, 2, 3], 17)).toBeCloseTo(2.4, 9);
+  });
+
+  it("extrapolates from the end segments (where Interp errors)", () => {
+    expect(linterp([1, 2], [10, 20], 3)).toBeCloseTo(30, 9);
+    expect(linterp([1, 2], [10, 20], 0)).toBeCloseTo(0, 9);
+    expectKind(() => Interp([1, 2], [10, 20], 3), "domain");
+  });
+
+  it("keeps y's unit while extrapolating", () => {
+    const out = linterp(
+      [math.unit("1 m"), math.unit("2 m")],
+      [math.unit("10 kPa"), math.unit("20 kPa")],
+      math.unit("3 m"),
+    );
+    expect((out as Unit).toNumber("kPa")).toBeCloseTo(30, 9);
+  });
+});
+
+describe("engine-wide registration (worksheet math regions, not just tables)", () => {
+  it("Vlookup / Match / Interp / linterp resolve in a plain expression", () => {
+    const v = evaluate("Vlookup(16 mm, [[12 mm, 100 kN], [16 mm, 150 kN]], 2)");
+    expect(v.ok, v.ok ? "" : v.error.message).toBe(true);
+    if (v.ok) expect((v.value as Unit).toNumber("kN")).toBeCloseTo(150, 9);
+
+    const m = evaluate("Match(20, [10, 20, 30])");
+    expect(m.ok).toBe(true);
+    if (m.ok) expect(m.value).toBe(2);
+
+    const i = evaluate("Interp([10, 20], [1, 2], 15)");
+    expect(i.ok).toBe(true);
+    if (i.ok) expect(i.value).toBeCloseTo(1.5, 9);
+
+    const l = evaluate("linterp([10, 20], [1, 2], 30)");
+    expect(l.ok).toBe(true);
+    if (l.ok) expect(l.value).toBeCloseTo(3, 9);
   });
 });

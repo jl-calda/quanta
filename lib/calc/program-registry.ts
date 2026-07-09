@@ -42,13 +42,33 @@ export function syncPrograms(tokens: Map<string, ProgramFn>): void {
   for (const [token, fn] of tokens) registry.set(token, fn);
 }
 
+/**
+ * Recursion ceiling. Every program→program call (including self-recursion via
+ * the synthetic function-assignment) funnels through {@link callProgram}, so a
+ * single counter bounds the whole call tree — deep recursion surfaces as a
+ * clear error instead of a JS stack overflow. Loop *iterations* are bounded
+ * separately in program.ts (MAX_ITERATIONS).
+ */
+const MAX_PROGRAM_DEPTH = 500;
+let depth = 0;
+
 /** The dispatcher's lookup — throws a clear message when a token is unbound. */
 export function callProgram(token: string, args: unknown[]): unknown {
   const fn = registry.get(token);
   if (!fn) {
     throw new Error(`This program isn't available yet. Recalculate the worksheet.`);
   }
-  return fn(...args);
+  if (depth >= MAX_PROGRAM_DEPTH) {
+    throw new Error(
+      `This program recursed more than ${MAX_PROGRAM_DEPTH} levels deep. Check its base case so the recursion stops.`,
+    );
+  }
+  depth += 1;
+  try {
+    return fn(...args);
+  } finally {
+    depth -= 1;
+  }
 }
 
 /** The mathjs namespace name the synthetic function-assignment delegates to. */
